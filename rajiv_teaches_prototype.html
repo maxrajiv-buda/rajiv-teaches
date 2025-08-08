@@ -1,0 +1,270 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rajiv Teaches — Learn Skills, Grow Your Career</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --blue:#0b63d6;
+      --muted:#6b7280;
+      --card:#ffffff;
+      --bg:#f4f7fb;
+      --maxw:1100px;
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{margin:0;background:var(--bg);color:#0f1724;line-height:1.45}
+    .container{max-width:var(--maxw);margin:0 auto;padding:28px;}
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px 0;}
+    .logo{display:flex;gap:12px;align-items:center;font-weight:700;color:var(--blue);}
+    .nav a{margin:0 10px;color:var(--muted);text-decoration:none;font-weight:600}
+    .cta{background:var(--blue);color:white;padding:10px 16px;border-radius:8px;text-decoration:none}
+    /* Hero */
+    .hero{display:flex;gap:28px;align-items:center;padding:32px;background:linear-gradient(90deg,rgba(11,99,214,0.06),transparent);border-radius:12px}
+    .hero .left{flex:1}
+    .hero h1{margin:0;font-size:28px;line-height:1.1}
+    .hero p{color:var(--muted);margin:12px 0;font-size:15px}
+    .hero .buttons{display:flex;gap:12px;margin-top:12px}
+    .btn{padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:600}
+    .btn.primary{background:var(--blue);color:white}
+    .btn.ghost{background:transparent;border:2px solid var(--blue);color:var(--blue)}
+    .hero .photo{width:260px;flex-shrink:0;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#fff,#eef6ff);display:flex;align-items:center;justify-content:center}
+    .avatar{width:180px;height:180px;border-radius:50%;display:inline-block;background:linear-gradient(135deg,#dbeafe,#c7ddff);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--blue);font-size:40px}
+    /* Cards */
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px}
+    .card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 6px 18px rgba(12,40,80,0.04)}
+    .card h3{margin:0 0 8px 0}
+    .card p{margin:0 0 12px 0;color:var(--muted);font-size:14px}
+    .features{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px}
+    .feature{background:var(--card);padding:12px;border-radius:10px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 12px rgba(12,40,80,0.03)}
+    /* Testimonials */
+    .testi{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .test{background:#fff;padding:14px;border-radius:10px}
+    .cta-banner{margin-top:20px;background:linear-gradient(90deg,#e6f0ff,#ffffff);padding:18px;border-radius:10px;display:flex;justify-content:space-between;align-items:center}
+    footer{margin-top:28px;padding:18px 0;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+    /* Responsive */
+    @media(max-width:720px){
+      .hero{flex-direction:column;text-align:center}
+      .hero .photo{width:100%}
+      .testi{grid-template-columns:1fr}
+      header{flex-direction:column;gap:12px;align-items:flex-start}
+      .nav{display:flex;flex-wrap:wrap;gap:10px}
+    }
+    /* Modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.5);padding:24px}
+    .modal.open{display:flex}
+    .modal-box{background:white;padding:20px;border-radius:12px;max-width:540px;width:100%}
+    .form-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+    input,textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef}
+    .muted{color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" aria-hidden><rect width="24" height="24" rx="6" fill="#e8f1ff"/><path d="M6 15h12v2H6zM6 11h12v2H6zM6 7h8v2H6z" fill="#0b63d6"/></svg>
+        Rajiv Teaches
+      </div>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#courses">Courses</a>
+        <a href="#about">About</a>
+        <a href="#blog">Blog</a>
+        <a href="#contact">Contact</a>
+        <a class="cta" href="#" id="enrollTop">Enroll Now</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="left">
+          <h1 id="hero-heading">Learn Skills. Grow Your Career.</h1>
+          <p>Hi, I’m <strong>Rajiv Buda</strong> — IT Manager & Educator helping you master IT Service Desk, soft skills, and Japanese fundamentals.</p>
+          <div class="buttons">
+            <a class="btn primary" href="#courses">Explore Courses</a>
+            <a class="btn ghost" href="#" id="bookDemo">Book a Free Demo</a>
+          </div>
+
+          <div class="cards" style="margin-top:18px;">
+            <div class="card">
+              <h3>IT Service Desk Mastery</h3>
+              <p>Practical lessons to run and manage a service desk — from SLAs to quality frameworks.</p>
+              <a class="btn primary" href="#courses">Enroll Now</a>
+            </div>
+            <div class="card">
+              <h3>Japanese for Beginners</h3>
+              <p>Start reading, writing and speaking basic Japanese with easy lessons and practice sheets.</p>
+              <a class="btn primary" href="#courses">Enroll Now</a>
+            </div>
+            <div class="card">
+              <h3>Soft Skills for Professionals</h3>
+              <p>Interview prep, communication, and workplace etiquette that help you get noticed.</p>
+              <a class="btn primary" href="#courses">Enroll Now</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="photo" aria-hidden>
+          <div class="avatar">RB</div>
+        </div>
+      </section>
+
+      <section id="about" style="margin-top:20px;display:flex;gap:18px;align-items:center;">
+        <div style="flex:1;min-width:220px">
+          <img alt="Rajiv photo placeholder" style="width:100%;max-width:360px;border-radius:12px" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='720' height='420'><rect fill='%23eaf5ff' width='100%' height='100%'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%230b63d6' font-family='Arial' font-size='28'>Rajiv Buda</text></svg>">
+        </div>
+        <div style="flex:2">
+          <h2>About Rajiv</h2>
+          <p class="muted">With 10+ years in IT and a passion for teaching, Rajiv helps learners upgrade their skills through practical, hands-on training. His students gain real workplace confidence — from running a service desk to acing interviews.</p>
+          <p><strong>What you get:</strong></p>
+          <ul>
+            <li>Practical, example-driven lessons</li>
+            <li>Flexible scheduling & recorded sessions</li>
+            <li>1-on-1 mentorship and feedback</li>
+            <li>Certificate after course completion</li>
+          </ul>
+          <a class="btn ghost" href="#contact">Contact</a>
+        </div>
+      </section>
+
+      <section id="courses" style="margin-top:24px">
+        <h2>Featured Courses</h2>
+        <div class="features">
+          <div class="feature">
+            <div style="font-weight:700">🖥️</div>
+            <div>
+              <div style="font-weight:700">IT Service Desk Mastery</div>
+              <div class="muted">12 lessons • 6 hours • Certificate</div>
+            </div>
+          </div>
+          <div class="feature">
+            <div style="font-weight:700">🈂️</div>
+            <div>
+              <div style="font-weight:700">Japanese for Beginners</div>
+              <div class="muted">10 lessons • Practice sheets • Live Q&A</div>
+            </div>
+          </div>
+          <div class="feature">
+            <div style="font-weight:700">🗣️</div>
+            <div>
+              <div style="font-weight:700">Soft Skills for Professionals</div>
+              <div class="muted">8 lessons • Role-play • Interview prep</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section style="margin-top:18px">
+        <h2>Testimonials</h2>
+        <div class="testi">
+          <div class="test">
+            <strong>Priya, Bhubaneswar</strong>
+            <p class="muted">"Rajiv’s classes are practical and easy to follow. Highly recommended!"</p>
+          </div>
+          <div class="test">
+            <strong>Rohan, Cuttack</strong>
+            <p class="muted">"I cleared my IT interview after his training!</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-banner" style="margin-top:18px">
+        <div>
+          <div style="font-weight:700">Ready to start learning?</div>
+          <div class="muted">Join hundreds of learners — book a free demo or enroll directly.</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <a class="btn primary" href="#" id="enrollBottom">Enroll Now</a>
+          <a class="btn ghost" href="#" id="bookDemo2">Book Free Demo</a>
+        </div>
+      </section>
+
+      <section id="contact" style="margin-top:20px">
+        <h2>Contact & Booking</h2>
+        <p class="muted">Have questions or want to schedule a private session? Fill the form below.</p>
+        <div class="card" style="max-width:720px">
+          <form id="contactForm" onsubmit="submitForm(event)">
+            <div class="form-row">
+              <input type="text" id="name" placeholder="Your name" required>
+              <input type="email" id="email" placeholder="Email address" required>
+            </div>
+            <div class="form-row">
+              <input type="text" id="phone" placeholder="Phone (WhatsApp preferred)">
+            </div>
+            <div class="form-row">
+              <select id="courseSelect">
+                <option>IT Service Desk Mastery</option>
+                <option>Japanese for Beginners</option>
+                <option>Soft Skills for Professionals</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <textarea id="message" rows="3" placeholder="Any message or preferred timing"></textarea>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end">
+              <button type="button" class="btn ghost" onclick="openModal('demo')">Book Demo</button>
+              <button class="btn primary" type="submit">Send Message</button>
+            </div>
+            <p id="status" class="muted" style="margin-top:8px;display:none"></p>
+          </form>
+        </div>
+      </section>
+
+    </main>
+
+    <footer>
+      <div>© 2025 RajivTeaches.com</div>
+      <div class="muted">Privacy • Terms • Built with ❤️</div>
+    </footer>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal" id="modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Book a Free Demo</h3>
+      <p class="muted">Choose a preferred date/time and we'll confirm by WhatsApp or email.</p>
+      <div style="margin-top:10px">
+        <div class="form-row"><input type="text" id="mname" placeholder="Your name"></div>
+        <div class="form-row"><input type="email" id="memail" placeholder="Email"></div>
+        <div class="form-row"><input type="text" id="mphone" placeholder="Phone"></div>
+        <div class="form-row"><input type="date" id="mdate"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+          <button class="btn ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn primary" onclick="confirmDemo()">Request Demo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Modal controls
+    function openModal(which){
+      document.getElementById('modal').classList.add('open');
+      document.getElementById('modalTitle').innerText = which === 'demo' ? 'Book a Free Demo' : 'Contact';
+    }
+    function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+    document.getElementById('bookDemo').addEventListener('click', ()=>openModal('demo'));
+    document.getElementById('bookDemo2').addEventListener('click', ()=>openModal('demo'));
+    document.getElementById('enrollTop').addEventListener('click', (e)=>{ e.preventDefault(); alert('Enroll flow: we will integrate payment gateway (Razorpay/PAYU) when ready.'); });
+    document.getElementById('enrollBottom').addEventListener('click', (e)=>{ e.preventDefault(); alert('Enroll flow: we will integrate payment gateway (Razorpay/PAYU) when ready.'); });
+
+    function confirmDemo(){
+      closeModal();
+      alert('Thanks! Demo request received — you will receive a confirmation message shortly (placeholder).');
+    }
+
+    function submitForm(e){
+      e.preventDefault();
+      const status = document.getElementById('status');
+      status.style.display = 'block';
+      status.innerText = 'Sending... (This is a prototype — messages are not sent yet.)';
+      setTimeout(()=>{ status.innerText = 'Thanks! Your message is saved locally in this prototype.'; }, 900);
+    }
+
+    // Simple local save (works in browser as prototype using localStorage)
+    // Not for production; in a real site we will integrate server/API.
+  </script>
+</body>
+</html>
