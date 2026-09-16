@@ -1,6 +1,6 @@
 # Rajiv Teaches
 
-A deployable course catalogue with a server-side enquiry endpoint and Razorpay order creation and payment-signature verification. It uses only Node.js built-ins, so there are no application packages to install.
+A deployable course platform with learner accounts, a protected dashboard, durable SQLite storage, server-side enquiries, and Razorpay order creation, signature verification, and webhook-based course activation. It uses only Node.js built-ins, so there are no application packages to install.
 
 ## Run locally
 
@@ -20,7 +20,7 @@ Deploy this repository to any Node.js host with persistent disk storage (for exa
 - Health-check path: `/health`
 - Required secrets: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`
 - Optional port: `PORT` (most hosts supply this automatically)
-- Persistent directory: `data/`
+- Persistent directory: `data/` (contains the SQLite database; do not deploy without a persistent volume)
 
 For Docker, build with `docker build -t rajiv-teaches .` and run with your secrets and a mounted `/app/data` volume.
 
@@ -32,12 +32,16 @@ Set the Razorpay webhook URL to `https://YOUR-DOMAIN/api/payments/webhook` **aft
 2. Add your legal business name, support contact, privacy policy, terms, and refund policy.
 3. Configure Razorpay test mode, complete test payments, then switch secrets to live mode.
 4. Configure TLS via the hosting provider and verify the `/health` endpoint.
-5. Set up fulfilment: email enrolled learners and grant authenticated course access only after a verified payment.
+5. Set up fulfilment email. The app grants dashboard course access only after a verified `payment.captured` webhook.
 
 ## API
 
 - `GET /api/courses` — server-owned catalogue and prices (in paise).
 - `POST /api/leads` — stores validated enquiries.
+- `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout` — account and secure session lifecycle.
+- `GET /api/me/dashboard` — authenticated learner dashboard and progress summary.
 - `POST /api/orders` — creates a Razorpay order; prices are never trusted from the browser.
 - `POST /api/payments/verify` — verifies Razorpay payment signatures before recording confirmation.
+- `POST /api/payments/webhook` — validates Razorpay’s raw-body signature, deduplicates events, and activates enrolments after capture.
+- `POST /api/courses/:courseId/progress` — records a completed lesson only for a paid, enrolled learner.
 - `GET /health` — deployment health check.
