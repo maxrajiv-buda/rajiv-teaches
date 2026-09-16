@@ -1,0 +1,12 @@
+{
+  "name": "rajiv-teaches",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Course catalogue and Razorpay enrollment service",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
