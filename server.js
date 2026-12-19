@@ -33,7 +33,24 @@ function requireUser(req){const user=userFor(req);if(!user){const e=Error("Pleas
 function hashPassword(password,salt=crypto.randomBytes(16).toString("hex")){return `${salt}:${crypto.scryptSync(password,salt,64).toString("hex")}`;}
 function validPassword(password,stored){const [salt,storedHash]=stored.split(":");const actual=crypto.scryptSync(password,salt,64).toString("hex");return crypto.timingSafeEqual(Buffer.from(storedHash,"hex"),Buffer.from(actual,"hex"));}
 function session(userId){const token=crypto.randomBytes(32).toString("base64url"),expiresAt=new Date(Date.now()+SESSION_DAYS*86400000).toISOString();db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(hash(token),userId,expiresAt);return `rt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS*86400}${process.env.NODE_ENV==="production"?"; Secure":""}`;}
-function dashboard(user){const enrollments=db.prepare("SELECT course_id,payment_status,enrolled_at FROM enrollments WHERE user_id=? ORDER BY enrolled_at DESC").all(user.id).map(row=>{const course=COURSES[row.course_id], completed=Number(db.prepare("SELECT COUNT(*) AS count FROM lesson_progress WHERE user_id=? AND course_id=?").get(user.id,row.course_id).count);return {courseId:row.course_id,title:course.title,lessons:course.lessons,completed,paymentStatus:row.payment_status,enrolledAt:row.enrolled_at};});return {user,enrollments};}
+function dashboard(user) {
+  const progressFor = db.prepare("SELECT lesson_number FROM lesson_progress WHERE user_id=? AND course_id=? AND lesson_number BETWEEN 1 AND ?");
+  const enrollments = db.prepare("SELECT course_id,payment_status,enrolled_at FROM enrollments WHERE user_id=? ORDER BY enrolled_at DESC")
+    .all(user.id).flatMap(row => {
+      const course = Object.hasOwn(COURSES, row.course_id) ? COURSES[row.course_id] : null;
+      if (!course) return [];
+      const completed = new Set(progressFor.all(user.id, row.course_id, course.lessons).map(progress => Number(progress.lesson_number)));
+      let nextLesson = null;
+      if (row.payment_status === "captured") {
+        for (let lesson = 1; lesson <= course.lessons; lesson++) {
+          if (!completed.has(lesson)) { nextLesson = lesson; break; }
+        }
+      }
+      return { courseId: row.course_id, title: course.title, lessons: course.lessons, completed: completed.size, nextLesson,
+        paymentStatus: row.payment_status, enrolledAt: row.enrolled_at };
+    });
+  return { user, enrollments };
+}
 function paymentConfigured(){return Boolean(process.env.RAZORPAY_KEY_ID&&process.env.RAZORPAY_KEY_SECRET);}
 async function createRazorpayOrder(receipt,amount){const credentials=Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");const response=await fetch("https://api.razorpay.com/v1/orders",{method:"POST",headers:{Authorization:`Basic ${credentials}`,"Content-Type":"application/json"},body:JSON.stringify({amount,currency:"INR",receipt,notes:{product:"Rajiv Teaches course"}})});if(!response.ok)throw Error("Payment provider could not create an order");return response.json();}
 function captureOrder(orderId,paymentId){const order=db.prepare("SELECT * FROM orders WHERE razorpay_order_id=?").get(orderId);if(!order)return;db.prepare("UPDATE orders SET status='captured' WHERE id=?").run(order.id);db.prepare("INSERT OR IGNORE INTO payments(razorpay_payment_id,razorpay_order_id,status,created_at) VALUES(?,?,?,?)").run(paymentId,orderId,"captured",now());db.prepare("INSERT INTO enrollments(user_id,course_id,payment_status,enrolled_at) VALUES(?,?,?,?) ON CONFLICT(user_id,course_id) DO UPDATE SET payment_status='captured'").run(order.user_id,order.course_id,"captured",now());}
