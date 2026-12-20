@@ -4,7 +4,7 @@ A deployable course platform with learner accounts, a protected dashboard, durab
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
+1. Install Node.js 24 LTS.
 2. Copy `.env.example` to `.env` and add Razorpay **test-mode** keys. The server reads environment variables directly; locally start it with `node --env-file=.env server.js` (or set those variables in your shell).
 3. Open `http://localhost:3000`.
 4. Run `npm test` to verify the homepage and course API.
@@ -20,6 +20,7 @@ Deploy this repository to any Node.js host with persistent disk storage (for exa
 - Health-check path: `/health`
 - Required secrets: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`
 - Optional port: `PORT` (most hosts supply this automatically)
+- To use a mounted volume, set RAJIV_TEACHES_DATA_DIR to its absolute path. Preserve the existing SQLite database before changing this path.
 - Persistent directory: `data/` (contains the SQLite database; do not deploy without a persistent volume)
 
 For Docker, build with `docker build -t rajiv-teaches .` and run with your secrets and a mounted `/app/data` volume.

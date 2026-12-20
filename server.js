@@ -5,7 +5,7 @@ const fsp = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
-const ROOT = __dirname, DATA_DIRECTORY = path.join(ROOT, "data"), PORT = Number(process.env.PORT || 3000), SESSION_DAYS = 14;
+const ROOT = __dirname, DATA_DIRECTORY = path.resolve(process.env.RAJIV_TEACHES_DATA_DIR || path.join(ROOT, "data")), PORT = Number(process.env.PORT || 3000), SESSION_DAYS = 14;
 const PUBLIC_FILES = new Set(["index.html", "styles.css", "app.js"]);
 const COURSES = { service_desk: { title: "IT Service Desk Mastery", amount: 149900, lessons: 12 }, japanese: { title: "Japanese for Beginners", amount: 99900, lessons: 10 }, soft_skills: { title: "Soft Skills for Professionals", amount: 79900, lessons: 8 } };
 const MIME_TYPES = { ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
@@ -21,12 +21,30 @@ CREATE TABLE IF NOT EXISTS enrollments(id INTEGER PRIMARY KEY,user_id INTEGER NO
 CREATE TABLE IF NOT EXISTS lesson_progress(user_id INTEGER NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,lesson_number INTEGER NOT NULL,completed_at TEXT NOT NULL,PRIMARY KEY(user_id,course_id,lesson_number));
 CREATE TABLE IF NOT EXISTS webhook_events(event_id TEXT PRIMARY KEY,event_type TEXT NOT NULL,received_at TEXT NOT NULL);`);
 function send(res,status,body,type="application/json; charset=utf-8",headers={}) { res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"strict-origin-when-cross-origin",...headers}); res.end(typeof body === "string" ? body : JSON.stringify(body)); }
-async function readBody(req) { let body=""; for await(const part of req){body+=part;if(body.length>16384)throw Error("Request body is too large");} return body; }
-async function readJson(req){const body=await readBody(req);try{return JSON.parse(body||"{}");}catch{throw Error("Request must be valid JSON");}}
+const jsonError=(message,status=400)=>Object.assign(Error(message),{status});
+async function readBody(req) {
+  const chunks=[];
+  let size=0;
+  for await(const part of req.iterator({destroyOnReturn:false})) {
+    size+=part.length;
+    if(size>16384){req.resume();throw jsonError("Request body is too large",413);}
+    chunks.push(part);
+  }
+  return Buffer.concat(chunks);
+}
+async function readJson(req){
+  const bytes=await readBody(req);
+  if(!bytes.length)return {};
+  let payload;
+  try{payload=JSON.parse(bytes.toString("utf8"));}catch{throw jsonError("Request must be valid JSON");}
+  if(payload===null||Array.isArray(payload)||typeof payload!=="object")throw jsonError("Request must be a JSON object");
+  return payload;
+}
+const getCourse=id=>typeof id==="string"&&Object.hasOwn(COURSES,id)?COURSES[id]:undefined;
 const now=()=>new Date().toISOString();
 function clean(value,field,{required=false,max=500}={}){const text=typeof value==="string"?value.trim():"";if(required&&!text)throw Error(`${field} is required`);if(text.length>max)throw Error(`${field} is too long`);return text;}
 function person(payload,passwordRequired=false){const name=clean(payload.name,"Name",{required:true,max:100}),email=clean(payload.email,"Email",{required:true,max:254}).toLowerCase(),password=clean(payload.password,"Password",{required:passwordRequired,max:200});if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error("Enter a valid email address");if(passwordRequired&&password.length<10)throw Error("Use a password with at least 10 characters");return {name,email,password,phone:clean(payload.phone,"Phone",{max:30})};}
-function getCookie(req,name){const part=(req.headers.cookie||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(`${name}=`));return part?decodeURIComponent(part.slice(name.length+1)):"";}
+function getCookie(req,name){const part=(req.headers.cookie||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(`${name}=`));if(!part)return "";try{return decodeURIComponent(part.slice(name.length+1));}catch{return "";}}
 const hash=value=>crypto.createHash("sha256").update(value).digest("hex");
 function userFor(req){const token=getCookie(req,"rt_session");if(!token)return null;const row=db.prepare("SELECT users.id,users.name,users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=? AND sessions.expires_at>?").get(hash(token),now());return row?{id:Number(row.id),name:row.name,email:row.email}:null;}
 function requireUser(req){const user=userFor(req);if(!user){const e=Error("Please sign in to continue");e.status=401;throw e;}return user;}
@@ -62,9 +80,9 @@ async function api(req,res,pathname){try{
   if(pathname==="/api/auth/login"){const email=clean(payload.email,"Email",{required:true,max:254}).toLowerCase(),password=clean(payload.password,"Password",{required:true,max:200}),row=db.prepare("SELECT * FROM users WHERE email=?").get(email);if(!row||!validPassword(password,row.password_hash))return send(res,401,{error:"Invalid email or password"});const user={id:Number(row.id),name:row.name,email:row.email};return send(res,200,{user},undefined,{"Set-Cookie":session(user.id)});}
   if(pathname==="/api/auth/logout"){const token=getCookie(req,"rt_session");if(token)db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(token));return send(res,200,{status:"ok"},undefined,{"Set-Cookie":"rt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"});}
   if(pathname==="/api/leads"){const p=person(payload),course=clean(payload.course,"Course",{max:100}),message=clean(payload.message,"Message",{max:1000});db.prepare("INSERT INTO leads(name,email,phone,course,message,created_at) VALUES(?,?,?,?,?,?)").run(p.name,p.email,p.phone,course,message,now());return send(res,201,{message:"Thanks — your enquiry has been received."});}
-  if(pathname==="/api/orders"){const user=requireUser(req);if(!paymentConfigured())return send(res,503,{error:"Payments are not configured yet. Please contact us to enrol."});const course=COURSES[payload.courseId];if(!course)return send(res,400,{error:"Select a valid course"});const receipt=`rt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,order=await createRazorpayOrder(receipt,course.amount);db.prepare("INSERT INTO orders(receipt,user_id,course_id,amount,razorpay_order_id,status,created_at) VALUES(?,?,?,?,?,'created',?)").run(receipt,user.id,payload.courseId,course.amount,order.id,now());return send(res,201,{orderId:order.id,amount:course.amount,currency:"INR",keyId:process.env.RAZORPAY_KEY_ID,course:course.title,prefill:{name:user.name,email:user.email}});}
+  if(pathname==="/api/orders"){const user=requireUser(req);if(!paymentConfigured())return send(res,503,{error:"Payments are not configured yet. Please contact us to enrol."});const course=getCourse(payload.courseId);if(!course)return send(res,400,{error:"Select a valid course"});const receipt=`rt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,order=await createRazorpayOrder(receipt,course.amount);db.prepare("INSERT INTO orders(receipt,user_id,course_id,amount,razorpay_order_id,status,created_at) VALUES(?,?,?,?,?,'created',?)").run(receipt,user.id,payload.courseId,course.amount,order.id,now());return send(res,201,{orderId:order.id,amount:course.amount,currency:"INR",keyId:process.env.RAZORPAY_KEY_ID,course:course.title,prefill:{name:user.name,email:user.email}});}
   if(pathname==="/api/payments/verify"){const user=requireUser(req),paymentId=clean(payload.razorpay_payment_id,"Payment ID",{required:true,max:100}),orderId=clean(payload.razorpay_order_id,"Order ID",{required:true,max:100}),signature=clean(payload.razorpay_signature,"Signature",{required:true,max:200}),order=db.prepare("SELECT * FROM orders WHERE razorpay_order_id=? AND user_id=?").get(orderId,user.id);if(!order)return send(res,400,{error:"Unknown payment order"});const expected=crypto.createHmac("sha256",process.env.RAZORPAY_KEY_SECRET||"").update(`${order.razorpay_order_id}|${paymentId}`).digest("hex");if(!process.env.RAZORPAY_KEY_SECRET||signature.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(signature)))return send(res,400,{error:"Payment verification failed"});db.prepare("INSERT OR IGNORE INTO payments(razorpay_payment_id,razorpay_order_id,status,created_at) VALUES(?,?,?,?)").run(paymentId,order.razorpay_order_id,"verified",now());return send(res,200,{message:"Payment verified. Course access activates after payment capture."});}
-  const match=pathname.match(/^\/api\/courses\/([a-z_]+)\/progress$/);if(match){const user=requireUser(req),course=COURSES[match[1]],lesson=Number(payload.lessonNumber);if(!course||!Number.isInteger(lesson)||lesson<1||lesson>course.lessons)return send(res,400,{error:"Invalid lesson"});if(!db.prepare("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=? AND payment_status='captured'").get(user.id,match[1]))return send(res,403,{error:"You are not enrolled in this course"});db.prepare("INSERT OR IGNORE INTO lesson_progress(user_id,course_id,lesson_number,completed_at) VALUES(?,?,?,?)").run(user.id,match[1],lesson,now());return send(res,201,{status:"completed"});}
+  const match=pathname.match(/^\/api\/courses\/([a-z_]+)\/progress$/);if(match){const user=requireUser(req),course=getCourse(match[1]),lesson=payload.lessonNumber;if(!course||!Number.isInteger(lesson)||lesson<1||lesson>course.lessons)return send(res,400,{error:"Invalid lesson"});if(!db.prepare("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=? AND payment_status='captured'").get(user.id,match[1]))return send(res,403,{error:"You are not enrolled in this course"});db.prepare("INSERT OR IGNORE INTO lesson_progress(user_id,course_id,lesson_number,completed_at) VALUES(?,?,?,?)").run(user.id,match[1],lesson,now());return send(res,201,{status:"completed"});}
   return send(res,404,{error:"Not found"});
 }catch(error){return send(res,error.status||400,{error:error.message||"Unable to process the request"});}}
 async function staticFile(req,res,pathname){const requested=pathname==="/"?"index.html":decodeURIComponent(pathname).replace(/^\/+/,"");if(!PUBLIC_FILES.has(requested))return send(res,404,"Not found","text/plain; charset=utf-8");const filePath=path.resolve(ROOT,requested);try{const stat=await fsp.stat(filePath);if(!stat.isFile())throw Error();res.writeHead(200,{"Content-Type":MIME_TYPES[path.extname(filePath)]||"application/octet-stream","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; connect-src 'self' https://api.razorpay.com"});fs.createReadStream(filePath).pipe(res);}catch{send(res,404,"Not found","text/plain; charset=utf-8");}}
