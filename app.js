@@ -4,7 +4,32 @@ const statusFor=form=>form.querySelector(".form-status"),showStatus=(form,text,e
 async function request(url,options={}){const response=await fetch(url,options),data=await response.json();if(!response.ok)throw Error(data.error||"Something went wrong");return data;}
 function escapeHtml(text){return String(text).replace(/[&<>'"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;","\"":"&quot;"}[char]));}
 function renderAccount(){const button=document.querySelector("#account-button");button.textContent=user?`Hi, ${user.name.split(" ")[0]}`:"Sign in";}
-async function loadDashboard(){if(!user)return;const data=await request("/api/me/dashboard");const section=document.querySelector("#dashboard"),content=document.querySelector("#dashboard-content");section.hidden=false;content.innerHTML=data.enrollments.length?`<div class="course-grid">${data.enrollments.map(course=>`<article class="course"><h3>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress"><span style="width:${Math.round(course.completed/course.lessons*100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p><button class="link-button" data-complete="${course.courseId}">Mark next lesson complete →</button></article>`).join("")}</div>`:"<p class=\"muted\">You have no enrolled courses yet. Choose a course above to begin.</p>";content.querySelectorAll("[data-complete]").forEach(button=>button.addEventListener("click",async()=>{const course=button.dataset.complete;try{const info=data.enrollments.find(item=>item.courseId===course);await request(`/api/courses/${course}/progress`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lessonNumber:Math.min(info.completed+1,info.lessons)})});loadDashboard();}catch(error){alert(error.message);}}));}
+async function loadDashboard() {
+  if (!user) return;
+  const data = await request("/api/me/dashboard");
+  const section = document.querySelector("#dashboard"), content = document.querySelector("#dashboard-content");
+  section.hidden = false;
+  content.innerHTML = data.enrollments.length ? `<div class="course-grid">${data.enrollments.map(course => {
+    const canProgress = Number.isInteger(course.nextLesson);
+    const action = canProgress
+      ? `<button class="link-button" data-course="${escapeHtml(course.courseId)}" data-lesson="${course.nextLesson}">Mark lesson ${course.nextLesson} complete →</button>`
+      : course.completed === course.lessons ? '<p class="muted">Course complete</p>' : '';
+    return `<article class="course"><h3>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}</article>`;
+  }).join("")}</div>` : '<p class="muted">You have no enrolled courses yet. Choose a course above to begin.</p>';
+  content.querySelectorAll("[data-lesson]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await request(`/api/courses/${encodeURIComponent(button.dataset.course)}/progress`, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({lessonNumber:Number(button.dataset.lesson)})
+      });
+      await loadDashboard();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message);
+    }
+  }));
+}
 function openAccount(){showStatus(accountForm,"");accountDialog.showModal();}
 function beginEnrollment(courseId){pendingCourse=courseId;if(!user){openAccount();showStatus(accountForm,"Create an account or sign in to enrol.");return;}const course=courseData[courseId];enrolForm.courseId.value=courseId;enrolForm.name.value=user.name;enrolForm.email.value=user.email;document.querySelector("#course-name").textContent=course.name;document.querySelector("#course-price").textContent=`${course.price} · one-time payment`;showStatus(enrolForm,"");enrolDialog.showModal();}
 document.querySelector("#year").textContent=new Date().getFullYear();document.querySelectorAll("[data-open-contact]").forEach(button=>button.addEventListener("click",()=>document.querySelector("#contact").scrollIntoView({behavior:"smooth"})));document.querySelectorAll("[data-enrol]").forEach(button=>button.addEventListener("click",()=>beginEnrollment(button.dataset.enrol)));document.querySelector("#account-button").addEventListener("click",()=>user?document.querySelector("#dashboard").scrollIntoView({behavior:"smooth"}):openAccount());

@@ -8,5 +8,5 @@
     "dev": "node --watch server.js",
     "test": "node --test test/server.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=22.13.0" }
 }
