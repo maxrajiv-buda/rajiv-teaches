@@ -95,3 +95,43 @@ test("uses the configured persistent volume without creating a default database"
   assert.equal(existsSync(join(volume,"rajiv-teaches.sqlite")),true);
   assert.equal(existsSync(join(fixture,"data","rajiv-teaches.sqlite")),false);
 });
+
+test("malformed static paths return 400 without breaking subsequent requests", async () => {
+  assert.equal((await fetch(root+"/bad%ZZ")).status, 400);
+  assert.equal((await fetch(root+"/health")).status, 200);
+});
+test("static POST responses advertise GET/HEAD, and HEAD returns no body", async () => {
+  const post=await fetch(root+"/",{method:"POST"});
+  assert.equal(post.status,405);
+  assert.equal(post.headers.get("allow"),"GET, HEAD");
+  const head=await fetch(root+"/",{method:"HEAD"});
+  assert.equal(head.status,200);
+  assert.equal(await head.text(),"");
+});
+test("unsupported API methods advertise the accepted method", async () => {
+  const response=await fetch(root+"/api/auth/login",{method:"DELETE"});
+  assert.equal(response.status,405);
+  assert.equal(response.headers.get("allow"),"POST");
+});
+test("session creation prunes expired rows without removing active sessions", async () => {
+  const db=new DatabaseSync(join(volume,"rajiv-teaches.sqlite"));
+  try {
+    // Seed expiry before reload so the time-based cleanup starts fresh.
+    const user=db.prepare("SELECT id FROM users LIMIT 1").get();
+    db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run("expired-fixture",user.id,"2000-01-01T00:00:00Z");
+    const freshPath=join(fixture,"fresh-server.js");
+    copyFileSync(join(fixture,"server.js"),freshPath);
+    const previous=process.env.RAJIV_TEACHES_DATA_DIR;
+    process.env.RAJIV_TEACHES_DATA_DIR=volume;
+    let fresh;
+    try{fresh=require(freshPath).server;}
+    finally{if(previous===undefined)delete process.env.RAJIV_TEACHES_DATA_DIR;else process.env.RAJIV_TEACHES_DATA_DIR=previous;}
+    await new Promise(resolve=>fresh.listen(0,"127.0.0.1",resolve));
+    try{
+      const response=await fetch("http://127.0.0.1:"+fresh.address().port+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"lesson-fixture@example.test",password:"fixture-password"})});
+      assert.equal(response.status,200);
+    }finally{await new Promise(resolve=>fresh.close(resolve));}
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash='expired-fixture'").get().n,0);
+    assert.ok(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n>0);
+  }finally{db.close();}
+});
