@@ -97,7 +97,7 @@ test("lesson roadmap distinguishes next, completed and later lessons without cla
  const rendered=f.element("#dashboard-content").innerHTML;
  assert.match(rendered,/<summary>Lesson roadmap<\/summary>/);
  assert.match(rendered,/Lesson 1 · Completed/);
- assert.match(rendered,/<li aria-current="step">Lesson 2 · Next up/);
+ assert.match(rendered,/<li aria-current="step"[^>]*>Lesson 2 · Next up/);
  assert.match(rendered,/Lesson 3 · Completed/);
  assert.match(rendered,/Lesson 4 · Not yet completed/);
  assert.match(rendered,/not a mastery score/);
@@ -274,4 +274,54 @@ test("resume prioritizes the most recently studied eligible course even while fi
  f.element("#dashboard-search").value="Japanese";
  f.events.get("#dashboard-searchinput")();
  assert.match(f.element("#dashboard-resume").innerHTML,/Resume Soft Skills · lesson 3/);
+});
+
+test("course pagination resets on search and reports its boundary",async()=>{
+ const courses=Array.from({length:7},(_,i)=>({courseId:"item"+i,title:"Subject "+i,lessons:3,completed:0,nextLesson:1}));
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Learner"}}):json({enrollments:courses}));
+ await new Promise(setImmediate);
+ assert.equal(f.element("#dashboard-page-label").textContent,"Page 1 of 2");
+ assert.equal(f.element("#dashboard-prev").disabled,true);
+ assert.doesNotMatch(f.element("#dashboard-content").innerHTML,/Subject 6/);
+ f.events.get("#dashboard-nextclick")();
+ assert.match(f.element("#dashboard-content").innerHTML,/Subject 6/);
+ assert.equal(f.element("#dashboard-next").disabled,true);
+ f.element("#dashboard-search").value="Subject 0";
+ f.events.get("#dashboard-searchinput")();
+ assert.match(f.element("#dashboard-content").innerHTML,/Subject 0/);
+ assert.equal(f.element("#dashboard-pager").hidden,true);
+});
+test("validated filter preferences are portable, neither search nor preferences survive logout",async()=>{
+ const location={pathname:"/learn",search:"?outside=1&course_status=unstarted&course_order=bogus",hash:""};
+ const urls=[];
+ const history={replaceState(_state,_title,url){urls.push(url);location.search=url.split("?")[1]?"?"+url.split("?")[1]:"";}};
+ const courses=[{courseId:"a",title:"Alpha",lessons:3,completed:0,nextLesson:1}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Learner"}}):json({enrollments:courses}),{location,history,URLSearchParams});
+ await new Promise(setImmediate);
+ assert.equal(f.element("#dashboard-filter").value,"unstarted");
+ assert.equal(f.element("#dashboard-order").value,undefined);
+ f.element("#dashboard-order").value="title";
+ f.element("#dashboard-search").value="private learner search";
+ f.events.get("#dashboard-orderchange")();
+ assert.equal(urls.at(-1),"/learn?outside=1&course_status=unstarted&course_order=title");
+ await f.events.get("#sign-outclick")({currentTarget:f.element("#sign-out")});
+ assert.equal(urls.at(-1),"/learn?outside=1");
+ assert.equal(f.element("#dashboard-search").value,"");
+});
+test("roadmap filter reports empty results and next-jump reopens the remaining view",async()=>{
+ const courses=[{courseId:"one",title:"Course",lessons:3,completed:0,nextLesson:1,completedLessons:[]}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Learner"}}):json({enrollments:courses}));
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content"), target={focus(){this.focused=true;}};
+ const roadmap={dataset:{roadmap:"one"},open:false,querySelector:()=>target};
+ const input={dataset:{roadmapView:"one"},value:"finished",addEventListener(_,fn){this.change=fn;},focus(){}};
+ const jump={dataset:{jump:"one"},addEventListener(_,fn){this.click=fn;}};
+ content.querySelectorAll=selector=>selector==="[data-roadmap-view]"?[input]:selector==="[data-jump]"?[jump]:selector==="[data-roadmap]"?[roadmap]:[];
+ vm.runInContext("renderDashboard()",f.context);
+ input.change();
+ assert.match(content.innerHTML,/No lessons match this roadmap filter/);
+ jump.click();
+ assert.match(content.innerHTML,/3 of 3 lessons shown/);
+ assert.equal(roadmap.open,true);
+ assert.equal(target.focused,true);
 });

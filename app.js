@@ -11,6 +11,29 @@ let dashboardCourses=[];
 let refreshSequence=0;
 let authSequence=0;
 let handledCourseHash=null;
+let coursePage=1;
+const roadmapViews=new Map();
+const savedStatuses=new Set(["all","unstarted","active","completed"]);
+const savedOrders=new Set(["recent","title","progress"]);
+function dashboardPreferences(read=false, clear=false){
+  const current=globalThis.location;
+  if(!current||typeof URLSearchParams!=="function")return;
+  const query=new URLSearchParams(current.search);
+  const status=document.querySelector("#dashboard-filter"), order=document.querySelector("#dashboard-order");
+  if(read){
+    const view=query.get("course_status"), sort=query.get("course_order");
+    if(savedStatuses.has(view))status.value=view;
+    if(savedOrders.has(sort))order.value=sort;
+    return;
+  }
+  const before=query.toString();
+  const set=(key,value,defaultValue)=>{if(clear||value===defaultValue)query.delete(key);else query.set(key,value);};
+  set("course_status",savedStatuses.has(status.value)?status.value:"all","all");
+  set("course_order",savedOrders.has(order.value)?order.value:"recent","recent");
+  const after=query.toString();
+  if(before!==after)globalThis.history?.replaceState(null,"",current.pathname+(after?"?"+after:"")+current.hash);
+}
+dashboardPreferences(true);
 const savingCourses = new Set();
 const foldSearch = value => value.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase();
 function applyCourseLink(){
@@ -24,6 +47,11 @@ function applyCourseLink(){
   handledCourseHash=hash;
   document.querySelector("#dashboard-search").value="";
   document.querySelector("#dashboard-filter").value="all";
+  const order=document.querySelector("#dashboard-order").value;
+  const courses=[...dashboardCourses];
+  if(order==="title")courses.sort((a,b)=>a.title.localeCompare(b.title));
+  if(order==="progress")courses.sort((a,b)=>b.completed/b.lessons-a.completed/a.lessons||a.title.localeCompare(b.title));
+  coursePage=Math.floor(courses.findIndex(item=>item.courseId===id)/6)+1;
   renderDashboard();
   const title=document.getElementById?.("course-"+id);
   if(title){title.focus();title.scrollIntoView?.({block:"nearest"});}
@@ -60,6 +88,15 @@ function renderDashboard(){
   const order=document.querySelector("#dashboard-order").value;
   if(order==="title")results.sort((a,b)=>a.title.localeCompare(b.title));
   if(order==="progress")results.sort((a,b)=>b.completed/b.lessons-a.completed/a.lessons||a.title.localeCompare(b.title));
+  const pages=Math.max(1,Math.ceil(results.length/6));
+  coursePage=Math.min(pages,Math.max(1,coursePage));
+  const pageStart=(coursePage-1)*6;
+  const shown=results.slice(pageStart,pageStart+6);
+  const pager=document.querySelector("#dashboard-pager");
+  pager.hidden=pages===1;
+  document.querySelector("#dashboard-page-label").textContent=pages===1?"":"Page "+coursePage+" of "+pages;
+  document.querySelector("#dashboard-prev").disabled=coursePage===1;
+  document.querySelector("#dashboard-next").disabled=coursePage===pages;
   const courseCount=dashboardCourses.length;
   const finished=dashboardCourses.filter(course=>course.completed===course.lessons).length;
   const done=dashboardCourses.reduce((sum,course)=>sum+course.completed,0);
@@ -78,7 +115,7 @@ function renderDashboard(){
   const section = document.querySelector("#dashboard"), content = document.querySelector("#dashboard-content");
   section.hidden = false;
   const openRoadmaps=new Set([...content.querySelectorAll("details[data-roadmap][open]")].map(node=>node.dataset.roadmap));
-  content.innerHTML = results.length ? `<div class="course-grid">${results.map(course => {
+  content.innerHTML = shown.length ? `<div class="course-grid">${shown.map(course => {
     const canProgress = Number.isInteger(course.nextLesson);
     const action = canProgress
       ? `<button class="link-button" data-course="${escapeHtml(course.courseId)}" data-lesson="${course.nextLesson}"${savingCourses.has(course.courseId)?" disabled":""}>Mark lesson ${course.nextLesson} complete →</button>`
@@ -86,13 +123,21 @@ function renderDashboard(){
     const roadmap = Array.isArray(course.completedLessons) && Number.isInteger(course.lessons) && course.lessons >= 1 && course.lessons <= 1000
       ? (() => {
         const completedLessons = new Set(course.completedLessons);
+        const view=roadmapViews.get(course.courseId)||"all";
+        let visible=0;
         const list = Array.from({length: course.lessons}, (_, index) => {
           const lesson = index+1;
-          const status = completedLessons.has(lesson) ? "Completed" : lesson === course.nextLesson ? "Next up" : "Not yet completed";
+          const completed=completedLessons.has(lesson);
+          if(view==="finished"&&!completed||view==="remaining"&&completed)return "";
+          visible++;
+          const status = completed ? "Completed" : lesson === course.nextLesson ? "Next up" : "Not yet completed";
           const undo=status==="Completed"?' <button type="button" class="link-button" data-course="'+escapeHtml(course.courseId)+'" data-lesson="'+lesson+'" data-undo="true" aria-label="Undo completion of lesson '+lesson+'"'+(savingCourses.has(course.courseId)?" disabled":"")+'>Undo completion</button>':'';
-          return '<li'+(status==="Next up"?' aria-current="step"':'')+'>Lesson '+lesson+' · '+status+undo+'</li>';
+          return '<li'+(status==="Next up"?' aria-current="step" data-next-point tabindex="-1"':'')+'>Lesson '+lesson+' · '+status+undo+'</li>';
         }).join("");
-        return '<details data-roadmap="'+escapeHtml(course.courseId)+'"'+(openRoadmaps.has(course.courseId)?' open':'')+'><summary>Lesson roadmap</summary><ol role="list" style="list-style:none;padding-left:0">'+list+'</ol><p>Completion is a record of lessons marked done, not a mastery score.</p></details>';
+        return '<details data-roadmap="'+escapeHtml(course.courseId)+'"'+(openRoadmaps.has(course.courseId)?' open':'')+'><summary>Lesson roadmap</summary><label>Show <select data-roadmap-view="'+escapeHtml(course.courseId)+'"><option value="all"'+(view==="all"?" selected":"")+'>All lessons</option><option value="finished"'+(view==="finished"?" selected":"")+'>Completed</option><option value="remaining"'+(view==="remaining"?" selected":"")+'>Remaining</option></select></label>'
+          +(canProgress?'<button type="button" class="link-button" data-jump="'+escapeHtml(course.courseId)+'">Find next lesson</button>':'')
+          +'<p role="status">'+(visible?visible+' of '+course.lessons+' lessons shown':'No lessons match this roadmap filter.')+'</p>'
+          +'<ol role="list" style="list-style:none;padding-left:0">'+list+'</ol><p>Completion is a record of lessons marked done, not a mastery score.</p></details>';
       })() : "";
     const latest=Date.parse(course.lastCompletedAt);
     const last=Number.isFinite(latest)?'<p class="muted">Last completed activity: '+escapeHtml(new Date(latest).toLocaleDateString())+'</p>':'';
@@ -101,6 +146,19 @@ function renderDashboard(){
     const directLink=linked?' <a href="#course-'+course.courseId+'" aria-label="Link to '+escapeHtml(course.title)+'">Link to this course</a>':'';
     return `<article class="course"><h3${anchor}>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress" role="progressbar" aria-label="${escapeHtml(course.title)} progress" aria-valuemin="0" aria-valuemax="${course.lessons}" aria-valuenow="${course.completed}"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}${roadmap}${last}${directLink}</article>`;
   }).join("")}</div>` : dashboardCourses.length ? '<p class="muted">No courses match. Clear the filters to see all courses.</p>' : '<p class="muted">You have no enrolled courses yet. Choose a course above to begin.</p>';
+  content.querySelectorAll("[data-roadmap-view]").forEach(input=>input.addEventListener("change",()=>{
+    if(["all","finished","remaining"].includes(input.value)){
+      roadmapViews.set(input.dataset.roadmapView,input.value);
+      renderDashboard();
+      [...content.querySelectorAll("[data-roadmap-view]")].find(el=>el.dataset.roadmapView===input.dataset.roadmapView)?.focus();
+    }
+  }));
+  content.querySelectorAll("[data-jump]").forEach(button=>button.addEventListener("click",()=>{
+    roadmapViews.set(button.dataset.jump,"remaining");
+    renderDashboard();
+    const roadmap=[...content.querySelectorAll("[data-roadmap]")].find(el=>el.dataset.roadmap===button.dataset.jump);
+    if(roadmap){roadmap.open=true;roadmap.querySelector("[data-next-point]")?.focus();}
+  }));
   content.querySelectorAll("[data-lesson]").forEach(button => button.addEventListener("click", async () => {
     const viewer=user, course=button.dataset.course, lesson=button.dataset.lesson;
     if(!viewer||button.disabled||savingCourses.has(course))return;
@@ -143,13 +201,16 @@ function renderDashboard(){
   }));
 }
 accountDialog.addEventListener("close",()=>{if(!user)pendingCourse=null;});
-document.querySelector('#dashboard-search').addEventListener('input',renderDashboard);
-document.querySelector('#dashboard-filter').addEventListener('change',renderDashboard);
-document.querySelector('#dashboard-order').addEventListener('change',renderDashboard);
+document.querySelector('#dashboard-search').addEventListener('input',()=>{coursePage=1;renderDashboard();});
+document.querySelector('#dashboard-filter').addEventListener('change',()=>{coursePage=1;dashboardPreferences();renderDashboard();});
+document.querySelector('#dashboard-order').addEventListener('change',()=>{coursePage=1;dashboardPreferences();renderDashboard();});
+document.querySelector("#dashboard-prev").addEventListener("click",()=>{if(coursePage>1){coursePage--;renderDashboard();}});
+document.querySelector("#dashboard-next").addEventListener("click",()=>{if(!document.querySelector("#dashboard-next").disabled){coursePage++;renderDashboard();}});
 document.querySelector('#dashboard-clear').addEventListener('click',()=>{
  document.querySelector('#dashboard-search').value='';
  document.querySelector('#dashboard-filter').value='all';
  document.querySelector('#dashboard-order').value='recent';
+ coursePage=1;dashboardPreferences();
  renderDashboard();
  document.querySelector('#dashboard-search').focus();
 });
@@ -168,5 +229,5 @@ document.querySelector("#contact-form").addEventListener("submit",async event=>{
 document.querySelector("#account-toggle").addEventListener("click",()=>{accountMode=accountMode==="login"?"register":"login";const signup=accountMode==="register";document.querySelector("#account-title").textContent=signup?"Create your account":"Sign in";document.querySelector("#signup-name").hidden=!signup;accountForm.elements.namedItem("name").required=signup;accountForm.elements.namedItem("password").autocomplete=signup?"new-password":"current-password";accountForm.elements.namedItem("password").minLength=signup?10:0;accountForm.querySelector("[type=submit]").textContent=signup?"Create account":"Sign in";document.querySelector("#account-toggle").textContent=signup?"Already have an account? Sign in":"Create an account";showStatus(accountForm,"");});
 accountForm.addEventListener("submit",async event=>{event.preventDefault();if(!lockForm(accountForm))return;showStatus(accountForm,accountMode==="login"?"Signing in…":"Creating your account…");try{const result=await request(`/api/auth/${accountMode === "login" ? "login" : "register"}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body(accountForm))});authSequence++;user=result.user;renderAccount();accountDialog.close();void loadDashboard().catch(error=>{document.querySelector("#dashboard").hidden=false;dashStatus(error.message);});if(pendingCourse){const course=pendingCourse;pendingCourse=null;beginEnrollment(course);}}catch(error){showStatus(accountForm,error.message,true);}finally{unlockForm(accountForm);}});
 enrolForm.addEventListener("submit",async event=>{event.preventDefault();if(typeof Razorpay!=="function"){showStatus(enrolForm,"Secure checkout did not load. Reload before trying again.",true);return;}if(!lockForm(enrolForm))return;showStatus(enrolForm,"Creating secure payment…");try{const order=await request("/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({courseId:enrolForm.courseId.value})});let verifying=false;const checkout=new Razorpay({key:order.keyId,amount:order.amount,currency:order.currency,name:"Rajiv Teaches",description:order.course,order_id:order.orderId,prefill:order.prefill,theme:{color:"#155349"},modal:{ondismiss:()=>{if(!verifying)unlockForm(enrolForm);}},handler:async payment=>{verifying=true;try{const result=await request("/api/payments/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payment)});showStatus(enrolForm,result.message);}catch{showStatus(enrolForm,"Could not confirm payment. If money was deducted, contact us before paying again.",true);}}});checkout.on("payment.failed",()=>showStatus(enrolForm,"The payment did not complete. You have not been enrolled.",true));checkout.open();}catch(error){showStatus(enrolForm,error.message,true);unlockForm(enrolForm);}});
-document.querySelector("#sign-out").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await request("/api/auth/logout",{method:"POST"});authSequence++;user=null;pendingCourse=null;dashboardCourses=[];savingCourses.clear();handledCourseHash=null;if(globalThis.location?.hash.startsWith("#course-"))globalThis.history?.replaceState(null,"",location.pathname+location.search);refreshSequence++;document.querySelector("#dashboard-search").value="";document.querySelector("#dashboard-filter").value="all";document.querySelector("#dashboard-order").value="recent";document.querySelector("#dashboard-overview").textContent="";document.querySelector("#dashboard-resume").innerHTML="";document.querySelector("#dashboard-count").textContent="";unlockForm(enrolForm);showStatus(enrolForm,"");renderAccount();document.querySelector("#dashboard-content").replaceChildren();document.querySelector("#dashboard").hidden=true;dashStatus("");document.querySelector("#account-button").focus();}catch(error){dashStatus(error.message);}finally{button.disabled=false;}});
+document.querySelector("#sign-out").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await request("/api/auth/logout",{method:"POST"});authSequence++;user=null;pendingCourse=null;dashboardCourses=[];savingCourses.clear();roadmapViews.clear();coursePage=1;dashboardPreferences(false,true);handledCourseHash=null;if(globalThis.location?.hash.startsWith("#course-"))globalThis.history?.replaceState(null,"",location.pathname+location.search);refreshSequence++;document.querySelector("#dashboard-search").value="";document.querySelector("#dashboard-filter").value="all";document.querySelector("#dashboard-order").value="recent";document.querySelector("#dashboard-overview").textContent="";document.querySelector("#dashboard-resume").innerHTML="";document.querySelector("#dashboard-count").textContent="";unlockForm(enrolForm);showStatus(enrolForm,"");renderAccount();document.querySelector("#dashboard-content").replaceChildren();document.querySelector("#dashboard").hidden=true;dashStatus("");document.querySelector("#account-button").focus();}catch(error){dashStatus(error.message);}finally{button.disabled=false;}});
 (async()=>{const attempt=authSequence;try{const data=await request("/api/auth/me");if(attempt!==authSequence)return;user=data.user;renderAccount();if(user)await loadDashboard();}catch{if(user&&attempt===authSequence){document.querySelector("#dashboard").hidden=false;dashStatus("Courses couldn’t load. Use Refresh to try again.");}}})();
