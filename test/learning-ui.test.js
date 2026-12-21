@@ -223,3 +223,55 @@ test("a direct course link focuses only an enrolled course and is cleared on sig
  assert.equal(f.element("#dashboard").hidden,true);
  assert.equal(f.element("#dashboard-content").cleared,true);
 });
+
+test("progress sorting and filters never change the overall lesson summary",async()=>{
+ const courses=[{courseId:"zero",title:"Alpha",lessons:4,completed:0,nextLesson:1},
+ {courseId:"one",title:"Beta",lessons:4,completed:3,nextLesson:4},
+ {courseId:"done",title:"Gamma",lessons:2,completed:2,nextLesson:null}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Learner"}}):json({enrollments:courses}));
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content");
+ f.element("#dashboard-order").value="progress";
+ f.events.get("#dashboard-orderchange")();
+ assert.match(content.innerHTML,/Gamma.*Beta.*Alpha/);
+ f.element("#dashboard-filter").value="unstarted";
+ f.events.get("#dashboard-filterchange")();
+ assert.match(content.innerHTML,/>Alpha</);
+ assert.doesNotMatch(content.innerHTML,/>Beta<|>Gamma</);
+ assert.equal(f.element("#dashboard-overview").textContent,"5 of 10 lessons complete across 3 courses; 1 finished.");
+ f.element("#dashboard-filter").value="active";
+ f.events.get("#dashboard-filterchange")();
+ assert.match(content.innerHTML,/>Beta</);
+ assert.doesNotMatch(content.innerHTML,/>Alpha<|>Gamma</);
+});
+test("an undo control requires confirmation before asking the server",async()=>{
+ const row={courseId:"one",title:"One",lessons:2,completed:1,completedLessons:[1],nextLesson:2};
+ let allow=false,writes=[];
+ const f=fixture(async (url,options)=>url==="/api/auth/me"?json({user:{name:"Learner"}}):
+  url.includes("/progress")?(writes.push(JSON.parse(options.body)),json({status:"not_completed"})):json({enrollments:[row]}),
+  {confirm:()=>allow});
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content");
+ assert.match(content.innerHTML,/Undo completion of lesson 1/);
+ const button={dataset:{course:"one",lesson:"1",undo:"true"},disabled:false,
+  addEventListener(_,fn){this.click=fn;}};
+ content.querySelectorAll=selector=>selector==="[data-lesson]"?[button]:[];
+ vm.runInContext("renderDashboard()",f.context);
+ await button.click();assert.equal(writes.length,0);
+ allow=true;await button.click();
+ assert.deepEqual(writes,[{lessonNumber:1,completed:false}]);
+});
+
+test("resume prioritizes the most recently studied eligible course even while filtering",async()=>{
+ const courses=[
+  {courseId:"service_desk",title:"Support",lessons:3,completed:1,nextLesson:2,paymentStatus:"captured",lastCompletedAt:"2026-12-19T10:00:00Z"},
+  {courseId:"soft_skills",title:"Soft Skills",lessons:3,completed:2,nextLesson:3,paymentStatus:"captured",lastCompletedAt:"2026-12-20T10:00:00Z"},
+  {courseId:"japanese",title:"Japanese",lessons:3,completed:3,nextLesson:null,paymentStatus:"captured",lastCompletedAt:"2026-12-21T10:00:00Z"}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Learner"}}):json({enrollments:courses}));
+ await new Promise(setImmediate);
+ assert.match(f.element("#dashboard-resume").innerHTML,/Resume Soft Skills · lesson 3/);
+ assert.match(f.element("#dashboard-content").innerHTML,/Last completed activity:/);
+ f.element("#dashboard-search").value="Japanese";
+ f.events.get("#dashboard-searchinput")();
+ assert.match(f.element("#dashboard-resume").innerHTML,/Resume Soft Skills · lesson 3/);
+});
