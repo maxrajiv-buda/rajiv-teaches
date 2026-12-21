@@ -66,7 +66,7 @@ function dashboard(user) {
           if (!completed.has(lesson)) { nextLesson = lesson; break; }
         }
       }
-      return { courseId: row.course_id, title: course.title, lessons: course.lessons, completed: completed.size, nextLesson,
+      return { courseId: row.course_id, title: course.title, lessons: course.lessons, completed: completed.size, completedLessons: [...completed].sort((a,b)=>a-b), nextLesson,
         paymentStatus: row.payment_status, enrolledAt: row.enrolled_at };
     });
   return { user, enrollments };
