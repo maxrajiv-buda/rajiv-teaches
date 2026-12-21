@@ -102,3 +102,100 @@ test("lesson roadmap distinguishes next, completed and later lessons without cla
  assert.match(rendered,/Lesson 4 · Not yet completed/);
  assert.match(rendered,/not a mastery score/);
 });
+
+test("course lookup ignores accents and preserves the last good dashboard on invalid data",async()=>{
+ let snapshot={enrollments:[{courseId:"one",title:"Résumé practice",lessons:4,completed:0,nextLesson:1}]};
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Student"}}):json(snapshot));
+ await new Promise(setImmediate);
+ await vm.runInContext("loadDashboard()",f.context);
+ f.element("#dashboard-search").value="resume";
+ f.events.get("#dashboard-searchinput")();
+ const state=f.element("#dashboard-content").innerHTML;
+ assert.match(state,/Résumé practice/);
+ snapshot={enrollments:[{title:5}]};
+ await assert.rejects(vm.runInContext("loadDashboard()",f.context),/Course progress could not be read/);
+ assert.equal(f.element("#dashboard-content").innerHTML,state);
+});
+test("invalid JSON receives a practical retry message",async()=>{
+ const f=fixture(async()=>({ok:true,headers:{get:()=>"application/json"},json:async()=>{throw new SyntaxError("fixture private parser text");}}));
+ await assert.rejects(vm.runInContext('request("/api/courses")',f.context),/unreadable response/);
+});
+test("open roadmap survives a dashboard re-render and only its own course is locked",async()=>{
+ const courses=[{courseId:"one",title:"One",lessons:2,completed:0,completedLessons:[],nextLesson:1},
+  {courseId:"two",title:"Two",lessons:2,completed:0,completedLessons:[],nextLesson:1}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Student"}}):json({enrollments:courses}));
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content");
+ content.querySelectorAll=selector=>selector==="details[data-roadmap][open]"?[{dataset:{roadmap:"one"}}]:[];
+ vm.runInContext('savingCourses.add("one");renderDashboard()',f.context);
+ assert.match(content.innerHTML,/data-roadmap="one" open/);
+ assert.doesNotMatch(content.innerHTML,/data-roadmap="two" open/);
+ assert.match(content.innerHTML,/data-course="one" data-lesson="1" disabled/);
+ assert.doesNotMatch(content.innerHTML,/data-course="two" data-lesson="1" disabled/);
+});
+test("old startup account data cannot override an explicit login",async()=>{
+ let finishInitial;
+ const f=fixture(async url=>url==="/api/auth/me"?new Promise(r=>{finishInitial=r;}):
+  url==="/api/auth/login"?json({user:{name:"New Account"}}):json({enrollments:[]}));
+ f.element("#account-dialog").close=()=>{};
+ await f.events.get("#account-formsubmit")({preventDefault(){}});
+ finishInitial(json({user:{name:"Old Account"}}));await new Promise(setImmediate);
+ assert.equal(f.element("#account-button").textContent,"Hi, New");
+});
+
+test("late refresh errors cannot replace a newer successful dashboard",async()=>{
+ let rejectOld, delay=false;const account={name:"Student"};
+ const data={enrollments:[{courseId:"one",title:"One",lessons:2,completed:0,nextLesson:1}]};
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:account}):
+  delay?(delay=false,new Promise((_,reject)=>{rejectOld=reject;})):json(data));
+ await new Promise(setImmediate);
+ delay=true;
+ const old=vm.runInContext("loadDashboard()",f.context);
+ assert.equal(await vm.runInContext("loadDashboard()",f.context),true);
+ rejectOld(Error("offline"));
+ assert.equal(await old,false);
+});
+test("a saved lesson is not reported as failed merely because refresh fails",async()=>{
+ let submissions=0, disconnected=false;
+ const row={courseId:"one",title:"One",lessons:2,completed:0,nextLesson:1};
+ const f=fixture(async url=>{
+  if(url==="/api/auth/me")return json({user:{name:"Student"}});
+  if(url.includes("/progress")){submissions++;disconnected=true;return json({status:"completed"});}
+  if(disconnected)throw Error("refresh failed");
+  return json({enrollments:[row]});
+ });
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content"), button={dataset:{course:"one",lesson:"1"},
+  disabled:false,addEventListener(_,fn){this.click=fn;}};
+ content.querySelectorAll=selector=>selector==="[data-lesson]"?[button]:[];
+ vm.runInContext("renderDashboard()",f.context);
+ const saved=button.click();
+ await button.click();
+ await saved;
+ assert.equal(submissions,1);
+ assert.match(f.element("#dashboard-status").textContent,/Lesson 1 saved. Refresh/);
+ assert.equal(button.disabled,false);
+});
+
+test("keyboard focus moves to the next lesson after the previous button is replaced",async()=>{
+ const row={courseId:"one",title:"One",lessons:2,completed:0,completedLessons:[],nextLesson:1};
+ const f=fixture(async url=>{
+  if(url==="/api/auth/me")return json({user:{name:"Student"}});
+  if(url.includes("/progress")){row.completed=1;row.completedLessons=[1];row.nextLesson=2;return json({});}
+  return json({enrollments:[row]});
+ });
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content"), former={dataset:{course:"one",lesson:"1"},
+  disabled:false,addEventListener(_,fn){this.click=fn;}};
+ const next={dataset:{course:"one",lesson:"2"},disabled:true,addEventListener(){},focus(){this.focused=true;}};
+ content.querySelectorAll=selector=>{
+  if(selector!=="[data-lesson]")return [];
+  if(row.completed===1){vm.runInContext("document.activeElement=document.body",f.context);return [next];}
+  return [former];
+ };
+ f.context.lessonButton=former;
+ vm.runInContext("document.activeElement=lessonButton;renderDashboard()",f.context);
+ await former.click();
+ assert.equal(next.focused,true);
+ assert.equal(next.disabled,false);
+});
