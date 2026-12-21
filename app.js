@@ -10,8 +10,25 @@ function renderAccount(){const button=document.querySelector("#account-button");
 let dashboardCourses=[];
 let refreshSequence=0;
 let authSequence=0;
+let handledCourseHash=null;
 const savingCourses = new Set();
 const foldSearch = value => value.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase();
+function applyCourseLink(){
+  if(!user)return;
+  const hash=globalThis.location?.hash || "";
+  if(hash===handledCourseHash)return;
+  handledCourseHash=null;
+  const id=/^#course-([a-z_]+)$/.exec(hash)?.[1];
+  if(!id){handledCourseHash=null;return;}
+  if(!Object.hasOwn(courseData,id)||!dashboardCourses.some(course=>course.courseId===id))return;
+  handledCourseHash=hash;
+  document.querySelector("#dashboard-search").value="";
+  document.querySelector("#dashboard-filter").value="all";
+  renderDashboard();
+  const title=document.getElementById?.("course-"+id);
+  if(title){title.focus();title.scrollIntoView?.({block:"nearest"});}
+}
+globalThis.addEventListener?.("hashchange",applyCourseLink);
 async function loadDashboard() {
   if (!user) return;
   const viewer = user;
@@ -29,6 +46,7 @@ async function loadDashboard() {
   }
   dashboardCourses=data.enrollments;
   renderDashboard();
+  applyCourseLink();
   return true;
 }
 function renderDashboard(){
@@ -54,7 +72,10 @@ function renderDashboard(){
         }).join("");
         return '<details data-roadmap="'+escapeHtml(course.courseId)+'"'+(openRoadmaps.has(course.courseId)?' open':'')+'><summary>Lesson roadmap</summary><ol role="list" style="list-style:none;padding-left:0">'+list+'</ol><p>Completion is a record of lessons marked done, not a mastery score.</p></details>';
       })() : "";
-    return `<article class="course"><h3>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress" role="progressbar" aria-label="${escapeHtml(course.title)} progress" aria-valuemin="0" aria-valuemax="${course.lessons}" aria-valuenow="${course.completed}"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}${roadmap}</article>`;
+    const linked=Object.hasOwn(courseData,course.courseId);
+    const anchor=linked?' id="course-'+course.courseId+'" tabindex="-1"':'';
+    const directLink=linked?' <a href="#course-'+course.courseId+'" aria-label="Link to '+escapeHtml(course.title)+'">Link to this course</a>':'';
+    return `<article class="course"><h3${anchor}>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress" role="progressbar" aria-label="${escapeHtml(course.title)} progress" aria-valuemin="0" aria-valuemax="${course.lessons}" aria-valuenow="${course.completed}"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}${roadmap}${directLink}</article>`;
   }).join("")}</div>` : dashboardCourses.length ? '<p class="muted">No courses match. Clear the filters to see all courses.</p>' : '<p class="muted">You have no enrolled courses yet. Choose a course above to begin.</p>';
   content.querySelectorAll("[data-lesson]").forEach(button => button.addEventListener("click", async () => {
     const viewer=user, course=button.dataset.course, lesson=button.dataset.lesson;
@@ -119,5 +140,5 @@ document.querySelector("#contact-form").addEventListener("submit",async event=>{
 document.querySelector("#account-toggle").addEventListener("click",()=>{accountMode=accountMode==="login"?"register":"login";const signup=accountMode==="register";document.querySelector("#account-title").textContent=signup?"Create your account":"Sign in";document.querySelector("#signup-name").hidden=!signup;accountForm.elements.namedItem("name").required=signup;accountForm.elements.namedItem("password").autocomplete=signup?"new-password":"current-password";accountForm.elements.namedItem("password").minLength=signup?10:0;accountForm.querySelector("[type=submit]").textContent=signup?"Create account":"Sign in";document.querySelector("#account-toggle").textContent=signup?"Already have an account? Sign in":"Create an account";showStatus(accountForm,"");});
 accountForm.addEventListener("submit",async event=>{event.preventDefault();if(!lockForm(accountForm))return;showStatus(accountForm,accountMode==="login"?"Signing in…":"Creating your account…");try{const result=await request(`/api/auth/${accountMode === "login" ? "login" : "register"}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body(accountForm))});authSequence++;user=result.user;renderAccount();accountDialog.close();void loadDashboard().catch(error=>{document.querySelector("#dashboard").hidden=false;dashStatus(error.message);});if(pendingCourse){const course=pendingCourse;pendingCourse=null;beginEnrollment(course);}}catch(error){showStatus(accountForm,error.message,true);}finally{unlockForm(accountForm);}});
 enrolForm.addEventListener("submit",async event=>{event.preventDefault();if(typeof Razorpay!=="function"){showStatus(enrolForm,"Secure checkout did not load. Reload before trying again.",true);return;}if(!lockForm(enrolForm))return;showStatus(enrolForm,"Creating secure payment…");try{const order=await request("/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({courseId:enrolForm.courseId.value})});let verifying=false;const checkout=new Razorpay({key:order.keyId,amount:order.amount,currency:order.currency,name:"Rajiv Teaches",description:order.course,order_id:order.orderId,prefill:order.prefill,theme:{color:"#155349"},modal:{ondismiss:()=>{if(!verifying)unlockForm(enrolForm);}},handler:async payment=>{verifying=true;try{const result=await request("/api/payments/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payment)});showStatus(enrolForm,result.message);}catch{showStatus(enrolForm,"Could not confirm payment. If money was deducted, contact us before paying again.",true);}}});checkout.on("payment.failed",()=>showStatus(enrolForm,"The payment did not complete. You have not been enrolled.",true));checkout.open();}catch(error){showStatus(enrolForm,error.message,true);unlockForm(enrolForm);}});
-document.querySelector("#sign-out").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await request("/api/auth/logout",{method:"POST"});authSequence++;user=null;pendingCourse=null;dashboardCourses=[];savingCourses.clear();refreshSequence++;document.querySelector("#dashboard-search").value="";document.querySelector("#dashboard-filter").value="all";document.querySelector("#dashboard-count").textContent="";unlockForm(enrolForm);showStatus(enrolForm,"");renderAccount();document.querySelector("#dashboard-content").replaceChildren();document.querySelector("#dashboard").hidden=true;dashStatus("");document.querySelector("#account-button").focus();}catch(error){dashStatus(error.message);}finally{button.disabled=false;}});
+document.querySelector("#sign-out").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await request("/api/auth/logout",{method:"POST"});authSequence++;user=null;pendingCourse=null;dashboardCourses=[];savingCourses.clear();handledCourseHash=null;if(globalThis.location?.hash.startsWith("#course-"))globalThis.history?.replaceState(null,"",location.pathname+location.search);refreshSequence++;document.querySelector("#dashboard-search").value="";document.querySelector("#dashboard-filter").value="all";document.querySelector("#dashboard-count").textContent="";unlockForm(enrolForm);showStatus(enrolForm,"");renderAccount();document.querySelector("#dashboard-content").replaceChildren();document.querySelector("#dashboard").hidden=true;dashStatus("");document.querySelector("#account-button").focus();}catch(error){dashStatus(error.message);}finally{button.disabled=false;}});
 (async()=>{const attempt=authSequence;try{const data=await request("/api/auth/me");if(attempt!==authSequence)return;user=data.user;renderAccount();if(user)await loadDashboard();}catch{if(user&&attempt===authSequence){document.querySelector("#dashboard").hidden=false;dashStatus("Courses couldn’t load. Use Refresh to try again.");}}})();
