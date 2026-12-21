@@ -143,3 +143,12 @@ test("the first-party brand emblem is served as SVG and appears in the student e
  assert.match(mark.headers.get("content-type"),/^image\/svg\+xml/);
  assert.match(await mark.text(),/viewBox="0 0 64 64"/);
 });
+test("the learner charter is reachable from the entry point and sets expectations honestly",async()=>{
+ const html=await (await fetch(root+"/")).text();
+ assert.match(html,/<a href="#about">Why we teach<\/a>/);
+ const charter=html.match(/<section id="about"[\s\S]*?<\/section>/)?.[0];
+ assert.ok(charter);assert.match(charter,/Our promise/);
+ for(const value of ["Practise before performing","Make questions welcome","Show progress honestly"]){assert.ok(charter.includes(value));}
+ assert.match(charter,/not proof of mastery or a guarantee of a job/);
+ assert.equal((charter.match(/<li>/g)||[]).length,3);
+});
