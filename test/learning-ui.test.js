@@ -199,3 +199,27 @@ test("keyboard focus moves to the next lesson after the previous button is repla
  assert.equal(next.focused,true);
  assert.equal(next.disabled,false);
 });
+
+test("a direct course link focuses only an enrolled course and is cleared on sign-out",async()=>{
+ const location={hash:"#course-soft_skills",pathname:"/learning",search:"?view=me"};
+ const urlChanges=[];
+ const auth={user:{name:"Learner"}};
+ const f=fixture(async url=>url==="/api/auth/me"?json(auth):url==="/api/auth/logout"?json({}):
+  json({enrollments:[{courseId:"soft_skills",title:"Soft Skills",lessons:8,completed:1,nextLesson:2,completedLessons:[1]}]}),
+  {location,history:{replaceState(_state,_title,url){urlChanges.push(url);location.hash="";}}});
+ f.context.document.getElementById=id=>f.element(id);
+ await new Promise(setImmediate);
+ assert.match(f.element("#dashboard-content").innerHTML,/href="#course-soft_skills"/);
+ assert.equal(f.element("course-soft_skills").focused,true);
+ location.hash="#course-japanese";
+ vm.runInContext("applyCourseLink()",f.context);
+ assert.notEqual(f.element("course-japanese").focused,true);
+ location.hash="#course-%3Cscript%3E";
+ vm.runInContext("applyCourseLink()",f.context);
+ assert.notEqual(f.element("course-%3Cscript%3E").focused,true);
+ location.hash="#course-soft_skills";
+ await f.events.get("#sign-outclick")({currentTarget:f.element("#sign-out")});
+ assert.deepEqual(urlChanges,["/learning?view=me"]);
+ assert.equal(f.element("#dashboard").hidden,true);
+ assert.equal(f.element("#dashboard-content").cleared,true);
+});
