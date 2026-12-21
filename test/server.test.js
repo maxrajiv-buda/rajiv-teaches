@@ -8,7 +8,7 @@ const { DatabaseSync } = require("node:sqlite");
 let fixture, volume, server, root;
 test.before(async () => {
   fixture = mkdtempSync(join(tmpdir(), "rajiv-teaches-test-"));
-  for (const file of ["server.js", "index.html"]) copyFileSync(join(__dirname, "..", file), join(fixture, file));
+  for (const file of ["server.js", "index.html", "brand-mark.svg"]) copyFileSync(join(__dirname, "..", file), join(fixture, file));
   volume=join(fixture,"persistent-fixture");
   const old=process.env.RAJIV_TEACHES_DATA_DIR;
   process.env.RAJIV_TEACHES_DATA_DIR=volume;
@@ -134,4 +134,12 @@ test("session creation prunes expired rows without removing active sessions", as
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash='expired-fixture'").get().n,0);
     assert.ok(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n>0);
   }finally{db.close();}
+});
+
+test("the first-party brand emblem is served as SVG and appears in the student entry point",async()=>{
+ const [page,mark]=await Promise.all([fetch(root+"/"),fetch(root+"/brand-mark.svg")]);
+ assert.match(await page.text(),/class="brand-mark" src="brand-mark.svg"/);
+ assert.equal(mark.status,200);
+ assert.match(mark.headers.get("content-type"),/^image\/svg\+xml/);
+ assert.match(await mark.text(),/viewBox="0 0 64 64"/);
 });
