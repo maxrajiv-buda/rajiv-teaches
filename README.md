@@ -4,7 +4,7 @@ A deployable course platform with learner accounts, a protected dashboard, durab
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
+1. Install Node.js 24 LTS.
 2. Copy `.env.example` to `.env` and add Razorpay **test-mode** keys. The server reads environment variables directly; locally start it with `node --env-file=.env server.js` (or set those variables in your shell).
 3. Open `http://localhost:3000`.
 4. Run `npm test` to verify the homepage and course API.
@@ -20,11 +20,23 @@ Deploy this repository to any Node.js host with persistent disk storage (for exa
 - Health-check path: `/health`
 - Required secrets: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`
 - Optional port: `PORT` (most hosts supply this automatically)
+- To use a mounted volume, set RAJIV_TEACHES_DATA_DIR to its absolute path. Preserve the existing SQLite database before changing this path.
 - Persistent directory: `data/` (contains the SQLite database; do not deploy without a persistent volume)
 
 For Docker, build with `docker build -t rajiv-teaches .` and run with your secrets and a mounted `/app/data` volume.
 
-Set the Razorpay webhook URL to `https://YOUR-DOMAIN/api/payments/webhook` **after implementing a host-specific durable database or webhook sink**. The current starter verifies browser-payment signatures and persists accepted enquiries/orders/payments in `data/*.ndjson`; a production site with meaningful volume should migrate those records to Postgres/Supabase and add authentication plus an email/WhatsApp fulfilment workflow.
+Set the Razorpay test webhook URL to `https://YOUR-DOMAIN/api/payments/webhook` on the test host only. The Node service writes learners, enquiries, orders, payments and progress to SQLite. Do not enable live checkout until a persistent volume has passed a restart rehearsal and the full Razorpay test-mode capture and enrolment scenario passes.
+
+### Verify a backup before a release
+
+Mount the data directory and point `RAJIV_TEACHES_DATA_DIR` to it. The destination must already have a parent directory, writable only by the operator, and must not exist. Use a separate private disk or mounted backup location:
+
+```sh
+node scripts/database-backup.cjs snapshot /private-backup/rajiv-teaches-2026-12-21.sqlite
+node scripts/database-backup.cjs verify /private-backup/rajiv-teaches-2026-12-21.sqlite
+```
+
+This creates a consistent SQLite snapshot (including committed WAL data), verifies the application tables and integrity, and refuses to replace another backup. Backups contain learner data and password hashes: encrypt at rest, restrict access, and do not commit or share them. Rehearse recovery by copying a verified snapshot as `rajiv-teaches.sqlite` into a **fresh disposable directory**, pointing a separate Node instance at it, then confirming learner login and progress after a restart. The command never overwrites or restores production.
 
 ## Before accepting real payments
 
