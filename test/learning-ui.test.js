@@ -76,3 +76,16 @@ test("checkout reflects saved identity and never collects the unused phone",()=>
  const form=html.match(/<form id="enrol-form"[\s\S]+?<\/form>/)[0];
  assert.match(form,/name="name" readonly/);assert.match(form,/name="email" type="email" readonly/);assert.doesNotMatch(form,/name="phone"/);
 });
+test("student can search, filter, reset and refresh enrolled courses",async()=>{
+ let enrolled=[{courseId:"one",title:"Japanese",lessons:4,completed:2,nextLesson:3},{courseId:"two",title:"Support",lessons:2,completed:2,nextLesson:null}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Student"}}):json({enrollments:enrolled}));
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content"), search=f.element("#dashboard-search"), filter=f.element("#dashboard-filter");
+ search.value=" japanese ";f.events.get("#dashboard-searchinput")();
+ assert.match(content.innerHTML,/Japanese/);assert.doesNotMatch(content.innerHTML,/Support/);
+ assert.equal(f.element("#dashboard-count").textContent,"1 of 2 courses shown");
+ filter.value="completed";f.events.get("#dashboard-filterchange")();assert.match(content.innerHTML,/No courses match/);
+ f.events.get("#dashboard-clearclick")();assert.match(content.innerHTML,/Support/);assert.equal(search.focused,true);
+ enrolled=[{courseId:"three",title:"Career",lessons:3,completed:0,nextLesson:1}];
+ await f.events.get("#dashboard-refreshclick")({currentTarget:f.element("#dashboard-refresh")});assert.match(content.innerHTML,/Career/);
+});
