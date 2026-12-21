@@ -196,3 +196,29 @@ test("a verified backup boots a fresh service and restores learner login and pro
     assert.equal(row.nextLesson,2);
   } finally { await new Promise(resolve=>restored.close(resolve)); }
 });
+
+test("a learner can reverse only their own completion and enrolment stays intact",async()=>{
+ const headers={"Content-Type":"application/json"};
+ const register=async name=>fetch(root+"/api/auth/register",{method:"POST",headers,
+   body:JSON.stringify({name,email:name+"@example.test",password:"fixture-password"})});
+ const owner=await register("progress-owner"), other=await register("progress-other");
+ const {user}=await owner.json();
+ const cookie=x=>x.headers.get("set-cookie").split(";")[0];
+ const db=new DatabaseSync(join(volume,"rajiv-teaches.sqlite"));
+ try {db.prepare("INSERT INTO enrollments(user_id,course_id,payment_status,enrolled_at) VALUES(?,?,'captured',?)")
+       .run(user.id,"soft_skills",new Date().toISOString());}
+ finally{db.close();}
+ const mark=(holder,payload)=>fetch(root+"/api/courses/soft_skills/progress",{method:"POST",
+   headers:{...headers,cookie:cookie(holder)},body:JSON.stringify(payload)});
+ assert.equal((await mark(owner,{lessonNumber:1})).status,201);
+ assert.equal((await mark(other,{lessonNumber:1,completed:false})).status,403);
+ assert.equal((await mark(owner,{lessonNumber:1,completed:"false"})).status,400);
+ assert.equal((await mark(owner,{lessonNumber:1,completed:false})).status,200);
+ assert.equal((await mark(owner,{lessonNumber:1,completed:false})).status,200);
+ const result=await (await fetch(root+"/api/me/dashboard",{headers:{cookie:cookie(owner)}})).json();
+ const course=result.enrollments.find(row=>row.courseId==="soft_skills");
+ assert.deepEqual(course.completedLessons,[]);
+ assert.equal(course.lastCompletedAt,null);
+ assert.equal(course.nextLesson,1);
+ assert.equal(course.paymentStatus,"captured");
+});
