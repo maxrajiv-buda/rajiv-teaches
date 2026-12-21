@@ -6,7 +6,7 @@ const vm=require("node:vm");
 const root=path.join(__dirname,"..");
 const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
 const js=fs.readFileSync(path.join(root,"app.js"),"utf8");
-function fixture(fetch){
+function fixture(fetch, globals={}){
  const events=new Map(), elements=new Map();
  const element=(key)=>{
   if(elements.has(key))return elements.get(key);
@@ -14,7 +14,7 @@ function fixture(fetch){
   const n={classList:{toggle(){}},addEventListener(type,fn){events.set(key+type,fn);},querySelector(selector){return element(key+selector);}, querySelectorAll(){return [];}, getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),replaceChildren(){this.cleared=true;},focus(){this.focused=true;},reset(){}, elements:{namedItem:name=>element(key+name)}};
   elements.set(key,n);return n;
  };
- const context=vm.createContext({fetch,document:{querySelector:element,querySelectorAll:()=>[]},FormData:class { *[Symbol.iterator](){} }});
+ const context=vm.createContext({...globals,fetch,document:{querySelector:element,querySelectorAll:()=>[]},FormData:class { *[Symbol.iterator](){} }});
  vm.runInContext(js,context);
  return {events,element,context};
 }
@@ -51,4 +51,28 @@ test("dashboard cards expose progress, and sign-out clears the private DOM",asyn
  assert.equal(f.element("#dashboard").hidden,true);
  assert.equal(f.element("#dashboard-content").cleared,true);
  assert.equal(f.element("#account-button").focused,true);
+});
+
+test("missing checkout script does not create a payment order",async()=>{
+ let orders=0;
+ const f=fixture(async url=>{if(url==="/api/orders")orders++;return json({user:null});});
+ await f.events.get("#enrol-formsubmit")({preventDefault(){}});
+ assert.equal(orders,0);assert.match(f.element("#enrol-form.form-status").textContent,/did not load/);
+});
+test("checkout creates one order until dismissal and locks verified orders",async()=>{
+ let orders=0, options;
+ class Razorpay {constructor(config){options=config;} on(){} open(){}}
+ const f=fixture(async url=>{if(url==="/api/orders")orders++;return json({orderId:"fixture",message:"Waiting for capture"});},{Razorpay});
+ const form=f.element("#enrol-form");form.courseId={value:"one"};
+ const submit=f.events.get("#enrol-formsubmit");
+ await submit({preventDefault(){}});await submit({preventDefault(){}});
+ assert.equal(orders,1);
+ options.modal.ondismiss();assert.equal(form.querySelector("[type=submit]").disabled,false);
+ await submit({preventDefault(){}});await options.handler({});options.modal.ondismiss();
+ assert.equal(form.querySelector("[type=submit]").disabled,true);
+ assert.match(f.element("#enrol-form.form-status").textContent,/Waiting for capture/);
+});
+test("checkout reflects saved identity and never collects the unused phone",()=>{
+ const form=html.match(/<form id="enrol-form"[\s\S]+?<\/form>/)[0];
+ assert.match(form,/name="name" readonly/);assert.match(form,/name="email" type="email" readonly/);assert.doesNotMatch(form,/name="phone"/);
 });
