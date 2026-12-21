@@ -152,3 +152,45 @@ test("the learner charter is reachable from the entry point and sets expectation
  assert.match(charter,/not proof of mastery or a guarantee of a job/);
  assert.equal((charter.match(/<li>/g)||[]).length,3);
 });
+test("a verified backup boots a fresh service and restores learner login and progress", async () => {
+  const {snapshot, verify}=require("../scripts/database-backup.cjs");
+  const email="recovery-rehearsal@example.test", password="offline-fixture-password";
+  const headers={"Content-Type":"application/json"};
+  const registered=await fetch(root+"/api/auth/register",{method:"POST",headers,
+    body:JSON.stringify({name:"Recovery Fixture",email,password})});
+  assert.equal(registered.status,201);
+  const {user}=await registered.json();
+  const cookie=registered.headers.get("set-cookie").split(";")[0];
+  const source=join(volume,"rajiv-teaches.sqlite"), db=new DatabaseSync(source);
+  try { db.prepare("INSERT INTO enrollments(user_id,course_id,payment_status,enrolled_at) VALUES(?,?,'captured',?)")
+    .run(user.id,"soft_skills",new Date().toISOString()); }
+  finally { db.close(); }
+  assert.equal((await fetch(root+"/api/courses/soft_skills/progress",{method:"POST",headers:{...headers,cookie},
+    body:JSON.stringify({lessonNumber:1})})).status,201);
+
+  const output=join(fixture,"rehearsal.sqlite");
+  await snapshot(source,output);
+  await verify(output);
+  const restoredDir=mkdtempSync(join(fixture,"restore-"));
+  copyFileSync(output,join(restoredDir,"rajiv-teaches.sqlite"));
+  const uniqueModule=join(restoredDir,"server.js");
+  copyFileSync(join(fixture,"server.js"),uniqueModule);
+  const old=process.env.RAJIV_TEACHES_DATA_DIR;
+  process.env.RAJIV_TEACHES_DATA_DIR=restoredDir;
+  let restored;
+  try { ({server:restored}=require(uniqueModule)); }
+  finally { if(old===undefined)delete process.env.RAJIV_TEACHES_DATA_DIR;
+    else process.env.RAJIV_TEACHES_DATA_DIR=old; }
+  await new Promise(resolve=>restored.listen(0,"127.0.0.1",resolve));
+  try {
+    const restoredRoot="http://127.0.0.1:"+restored.address().port;
+    const login=await fetch(restoredRoot+"/api/auth/login",{method:"POST",headers,body:JSON.stringify({email,password})});
+    assert.equal(login.status,200);
+    const recovered=await fetch(restoredRoot+"/api/me/dashboard",{headers:{cookie:login.headers.get("set-cookie").split(";")[0]}});
+    assert.equal(recovered.status,200);
+    const row=(await recovered.json()).enrollments.find(x=>x.course_id==="soft_skills"||x.courseId==="soft_skills");
+    assert.ok(row);
+    assert.equal(row.completed,1);
+    assert.equal(row.nextLesson,2);
+  } finally { await new Promise(resolve=>restored.close(resolve)); }
+});
