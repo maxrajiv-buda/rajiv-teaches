@@ -53,9 +53,11 @@ test("dashboard selects the first unfinished lesson and stops after completion",
   };
   await complete(2);
   assert.equal((await dashboard()).completed,1);
+  assert.deepEqual((await dashboard()).completedLessons,[2]);
   assert.equal((await dashboard()).nextLesson,1);
   await complete(1);
   assert.equal((await dashboard()).nextLesson,3);
+  assert.deepEqual((await dashboard()).completedLessons,[1,2]);
   for (let lesson=3; lesson<=8; lesson++) await complete(lesson);
   assert.equal((await dashboard()).completed,8);
   assert.equal((await dashboard()).nextLesson,null);

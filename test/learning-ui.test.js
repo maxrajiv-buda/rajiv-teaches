@@ -89,3 +89,16 @@ test("student can search, filter, reset and refresh enrolled courses",async()=>{
  enrolled=[{courseId:"three",title:"Career",lessons:3,completed:0,nextLesson:1}];
  await f.events.get("#dashboard-refreshclick")({currentTarget:f.element("#dashboard-refresh")});assert.match(content.innerHTML,/Career/);
 });
+test("lesson roadmap distinguishes next, completed and later lessons without claiming mastery",async()=>{
+ const fixtureCourses=[{courseId:"one",title:"Course",lessons:4,completed:2,completedLessons:[1,3],nextLesson:2}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Student"}}):json({enrollments:fixtureCourses}));
+ await new Promise(setImmediate);
+ await vm.runInContext("loadDashboard()",f.context);
+ const rendered=f.element("#dashboard-content").innerHTML;
+ assert.match(rendered,/<summary>Lesson roadmap<\/summary>/);
+ assert.match(rendered,/Lesson 1 · Completed/);
+ assert.match(rendered,/<li aria-current="step">Lesson 2 · Next up/);
+ assert.match(rendered,/Lesson 3 · Completed/);
+ assert.match(rendered,/Lesson 4 · Not yet completed/);
+ assert.match(rendered,/not a mastery score/);
+});

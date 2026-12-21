@@ -30,7 +30,17 @@ function renderDashboard(){
     const action = canProgress
       ? `<button class="link-button" data-course="${escapeHtml(course.courseId)}" data-lesson="${course.nextLesson}">Mark lesson ${course.nextLesson} complete →</button>`
       : course.completed === course.lessons ? '<p class="muted">Course complete</p>' : '';
-    return `<article class="course"><h3>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress" role="progressbar" aria-label="${escapeHtml(course.title)} progress" aria-valuemin="0" aria-valuemax="${course.lessons}" aria-valuenow="${course.completed}"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}</article>`;
+    const roadmap = Array.isArray(course.completedLessons) && Number.isInteger(course.lessons) && course.lessons >= 1 && course.lessons <= 1000
+      ? (() => {
+        const completedLessons = new Set(course.completedLessons);
+        const list = Array.from({length: course.lessons}, (_, index) => {
+          const lesson = index+1;
+          const status = completedLessons.has(lesson) ? "Completed" : lesson === course.nextLesson ? "Next up" : "Not yet completed";
+          return '<li'+(status==="Next up"?' aria-current="step"':'')+'>Lesson '+lesson+' · '+status+'</li>';
+        }).join("");
+        return '<details><summary>Lesson roadmap</summary><ol style="list-style:none;padding-left:0">'+list+'</ol><p>Completion is a record of lessons marked done, not a mastery score.</p></details>';
+      })() : "";
+    return `<article class="course"><h3>${escapeHtml(course.title)}</h3><p>${course.completed} of ${course.lessons} lessons complete</p><div class="progress" role="progressbar" aria-label="${escapeHtml(course.title)} progress" aria-valuemin="0" aria-valuemax="${course.lessons}" aria-valuenow="${course.completed}"><span style="width:${Math.round(course.completed / course.lessons * 100)}%"></span></div><p class="muted">Access: ${escapeHtml(course.paymentStatus)}</p>${action}${roadmap}</article>`;
   }).join("")}</div>` : dashboardCourses.length ? '<p class="muted">No courses match. Clear the filters to see all courses.</p>' : '<p class="muted">You have no enrolled courses yet. Choose a course above to begin.</p>';
   content.querySelectorAll("[data-lesson]").forEach(button => button.addEventListener("click", async () => {
     button.disabled = true;
