@@ -222,3 +222,46 @@ test("a learner can reverse only their own completion and enrolment stays intact
  assert.equal(course.nextLesson,1);
  assert.equal(course.paymentStatus,"captured");
 });
+
+test("lesson bookmarks persist independently of completion and reject duplicate, unauthorized and invalid changes", async () => {
+  async function learner(name,captured) {
+    const res=await fetch(`${root}/api/auth/register`,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name,email:`${name}@example.test`,password:"synthetic-password"})});
+    assert.equal(res.status,201);
+    const {user}=await res.json();
+    if(captured!==null){
+      const db=new DatabaseSync(join(volume,"rajiv-teaches.sqlite"));
+      try{db.prepare("INSERT INTO enrollments(user_id,course_id,payment_status,enrolled_at) VALUES(?,?,?,?)").run(user.id,"japanese",captured?"captured":"pending",new Date().toISOString());}
+      finally{db.close();}
+    }
+    return {user,cookie:res.headers.get("set-cookie").split(";")[0]};
+  }
+  const [first,other,pending,notEnrolled]=await Promise.all([learner("bookmarks1",true),learner("bookmarks2",true),learner("bookmarks3",false),learner("bookmarks4",null)]);
+  const update=(cookie,lessonNumber,bookmarked,contentType="application/json")=>fetch(`${root}/api/courses/japanese/bookmarks`,{
+    method:"POST",headers:{"Content-Type":contentType,...(cookie?{Cookie:cookie}:{})},body:JSON.stringify({lessonNumber,bookmarked})
+  });
+  const read=cookie=>fetch(`${root}/api/me/dashboard`,{headers:{Cookie:cookie}});
+  assert.equal((await update(null,2,true)).status,401);
+  assert.equal((await update(pending.cookie,2,true)).status,403);
+  assert.equal((await update(notEnrolled.cookie,2,true)).status,403);
+  assert.equal((await update(first.cookie,"2",true)).status,400);
+  assert.equal((await update(first.cookie,11,true)).status,400);
+  assert.equal((await update(first.cookie,2,"true")).status,400);
+  assert.equal((await update(first.cookie,2,true,"text/plain")).status,415);
+  const one=await update(first.cookie,2,true);
+  assert.equal(one.status,200);
+  assert.equal(one.headers.get("cache-control"),"no-store");
+  const saved=await one.json();
+  assert.equal(saved.bookmarked,true);
+  assert.ok(Date.parse(saved.savedAt)>0);
+  assert.deepEqual(await (await update(first.cookie,2,true)).json(),saved);
+  await update(other.cookie,2,false);
+  const login=await fetch(`${root}/api/auth/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"bookmarks1@example.test",password:"synthetic-password"})});
+  const newCookie=login.headers.get("set-cookie").split(";")[0];
+  const enrollment=(await (await read(newCookie)).json()).enrollments[0];
+  assert.deepEqual(enrollment.bookmarks,[{lessonNumber:2,savedAt:saved.savedAt}]);
+  assert.deepEqual(enrollment.completedLessons,[]);
+  assert.deepEqual((await (await read(other.cookie)).json()).enrollments[0].bookmarks,[]);
+  await update(first.cookie,2,false);
+  assert.deepEqual((await (await read(newCookie)).json()).enrollments[0].bookmarks,[]);
+});
