@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY,receipt TEXT NOT NULL U
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY,razorpay_payment_id TEXT NOT NULL UNIQUE,razorpay_order_id TEXT NOT NULL UNIQUE,status TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS enrollments(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,payment_status TEXT NOT NULL,enrolled_at TEXT NOT NULL,UNIQUE(user_id,course_id));
 CREATE TABLE IF NOT EXISTS lesson_progress(user_id INTEGER NOT NULL REFERENCES users(id),course_id TEXT NOT NULL,lesson_number INTEGER NOT NULL,completed_at TEXT NOT NULL,PRIMARY KEY(user_id,course_id,lesson_number));
+CREATE TABLE IF NOT EXISTS lesson_bookmarks(user_id INTEGER NOT NULL,course_id TEXT NOT NULL,lesson_number INTEGER NOT NULL CHECK(lesson_number>0),saved_at TEXT NOT NULL,PRIMARY KEY(user_id,course_id,lesson_number),FOREIGN KEY(user_id,course_id) REFERENCES enrollments(user_id,course_id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS webhook_events(event_id TEXT PRIMARY KEY,event_type TEXT NOT NULL,received_at TEXT NOT NULL);`);
 function send(res,status,body,type="application/json; charset=utf-8",headers={}) { res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"strict-origin-when-cross-origin",...headers}); res.end(typeof body === "string" ? body : JSON.stringify(body)); }
 const jsonError=(message,status=400)=>Object.assign(Error(message),{status});
@@ -55,6 +56,7 @@ function validPassword(password,stored){const [salt,storedHash]=stored.split(":"
 function session(userId){if(Date.now()-lastSessionCleanup>EXPIRED_SESSION_CLEANUP_INTERVAL){db.prepare("DELETE FROM sessions WHERE expires_at<=?").run(now());lastSessionCleanup=Date.now();}const token=crypto.randomBytes(32).toString("base64url"),expiresAt=new Date(Date.now()+SESSION_DAYS*86400000).toISOString();db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(hash(token),userId,expiresAt);return `rt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS*86400}${process.env.NODE_ENV==="production"?"; Secure":""}`;}
 function dashboard(user) {
   const progressFor = db.prepare("SELECT lesson_number,completed_at FROM lesson_progress WHERE user_id=? AND course_id=? AND lesson_number BETWEEN 1 AND ?");
+  const bookmarksFor = db.prepare("SELECT lesson_number AS lessonNumber,saved_at AS savedAt FROM lesson_bookmarks WHERE user_id=? AND course_id=? AND lesson_number BETWEEN 1 AND ? ORDER BY saved_at DESC,lesson_number ASC");
   const enrollments = db.prepare("SELECT course_id,payment_status,enrolled_at FROM enrollments WHERE user_id=? ORDER BY enrolled_at DESC")
     .all(user.id).flatMap(row => {
       const course = Object.hasOwn(COURSES, row.course_id) ? COURSES[row.course_id] : null;
@@ -71,7 +73,7 @@ function dashboard(user) {
         }
       }
       return { courseId: row.course_id, title: course.title, lessons: course.lessons, completed: completed.size, completedLessons: [...completed].sort((a,b)=>a-b), nextLesson,lastCompletedAt,
-        paymentStatus: row.payment_status, enrolledAt: row.enrolled_at };
+        paymentStatus: row.payment_status, enrolledAt: row.enrolled_at, bookmarks: row.payment_status === "captured" ? bookmarksFor.all(user.id,row.course_id,course.lessons) : [] };
     });
   return { user, enrollments };
 }
@@ -88,6 +90,25 @@ async function api(req,res,pathname){try{
   if(pathname==="/api/leads"){const p=person(payload),course=clean(payload.course,"Course",{max:100}),message=clean(payload.message,"Message",{max:1000});db.prepare("INSERT INTO leads(name,email,phone,course,message,created_at) VALUES(?,?,?,?,?,?)").run(p.name,p.email,p.phone,course,message,now());return send(res,201,{message:"Thanks — your enquiry has been received."});}
   if(pathname==="/api/orders"){const user=requireUser(req);if(!paymentConfigured())return send(res,503,{error:"Payments are not configured yet. Please contact us to enrol."});const course=getCourse(payload.courseId);if(!course)return send(res,400,{error:"Select a valid course"});const receipt=`rt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,order=await createRazorpayOrder(receipt,course.amount);db.prepare("INSERT INTO orders(receipt,user_id,course_id,amount,razorpay_order_id,status,created_at) VALUES(?,?,?,?,?,'created',?)").run(receipt,user.id,payload.courseId,course.amount,order.id,now());return send(res,201,{orderId:order.id,amount:course.amount,currency:"INR",keyId:process.env.RAZORPAY_KEY_ID,course:course.title,prefill:{name:user.name,email:user.email}});}
   if(pathname==="/api/payments/verify"){const user=requireUser(req),paymentId=clean(payload.razorpay_payment_id,"Payment ID",{required:true,max:100}),orderId=clean(payload.razorpay_order_id,"Order ID",{required:true,max:100}),signature=clean(payload.razorpay_signature,"Signature",{required:true,max:200}),order=db.prepare("SELECT * FROM orders WHERE razorpay_order_id=? AND user_id=?").get(orderId,user.id);if(!order)return send(res,400,{error:"Unknown payment order"});const expected=crypto.createHmac("sha256",process.env.RAZORPAY_KEY_SECRET||"").update(`${order.razorpay_order_id}|${paymentId}`).digest("hex");if(!process.env.RAZORPAY_KEY_SECRET||signature.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(signature)))return send(res,400,{error:"Payment verification failed"});db.prepare("INSERT OR IGNORE INTO payments(razorpay_payment_id,razorpay_order_id,status,created_at) VALUES(?,?,?,?)").run(paymentId,order.razorpay_order_id,"verified",now());return send(res,200,{message:"Payment verified. Course access activates after payment capture."});}
+  const bookmarkMatch=pathname.match(/^\/api\/courses\/([a-z_]+)\/bookmarks$/);
+  if(bookmarkMatch){
+    const user=requireUser(req), courseId=bookmarkMatch[1], course=getCourse(courseId);
+    if((req.headers["content-type"]||"").split(";")[0].trim().toLowerCase()!=="application/json")return send(res,415,{error:"Send bookmarks as JSON."});
+    const {lessonNumber,bookmarked}=payload;
+    if(!course||!Number.isInteger(lessonNumber)||lessonNumber<1||lessonNumber>course.lessons||typeof bookmarked!=="boolean"){
+      return send(res,400,{error:"Select a valid lesson and bookmark state."});
+    }
+    if(!db.prepare("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=? AND payment_status='captured'").get(user.id,courseId)){
+      return send(res,403,{error:"You are not enrolled in this course"});
+    }
+    if(!bookmarked){
+      db.prepare("DELETE FROM lesson_bookmarks WHERE user_id=? AND course_id=? AND lesson_number=?").run(user.id,courseId,lessonNumber);
+      return send(res,200,{lessonNumber,bookmarked:false,savedAt:null});
+    }
+    db.prepare("INSERT OR IGNORE INTO lesson_bookmarks(user_id,course_id,lesson_number,saved_at) VALUES(?,?,?,?)").run(user.id,courseId,lessonNumber,now());
+    const {saved_at:savedAt}=db.prepare("SELECT saved_at FROM lesson_bookmarks WHERE user_id=? AND course_id=? AND lesson_number=?").get(user.id,courseId,lessonNumber);
+    return send(res,200,{lessonNumber,bookmarked:true,savedAt});
+  }
   const match=pathname.match(/^\/api\/courses\/([a-z_]+)\/progress$/);if(match){const user=requireUser(req),course=getCourse(match[1]),lesson=payload.lessonNumber,desired=Object.hasOwn(payload,"completed")?payload.completed:true;if(typeof desired!=="boolean")return send(res,400,{error:"Invalid progress state"});if(!course||!Number.isInteger(lesson)||lesson<1||lesson>course.lessons)return send(res,400,{error:"Invalid lesson"});if(!db.prepare("SELECT 1 FROM enrollments WHERE user_id=? AND course_id=? AND payment_status='captured'").get(user.id,match[1]))return send(res,403,{error:"You are not enrolled in this course"});if(!desired){db.prepare("DELETE FROM lesson_progress WHERE user_id=? AND course_id=? AND lesson_number=?").run(user.id,match[1],lesson);return send(res,200,{status:"not_completed"});}db.prepare("INSERT OR IGNORE INTO lesson_progress(user_id,course_id,lesson_number,completed_at) VALUES(?,?,?,?)").run(user.id,match[1],lesson,now());return send(res,201,{status:"completed"});}
   return send(res,404,{error:"Not found"});
 }catch(error){return send(res,error.status||400,{error:error.message||"Unable to process the request"});}}
