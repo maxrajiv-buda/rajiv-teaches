@@ -393,3 +393,25 @@ test("bookmark failure is retryable and an older refresh cannot erase a confirme
  assert.match(box.innerHTML,/1 of 5 lessons complete/);
  assert.match(box.innerHTML,/Review saved lessons \(1\)/);
 });
+
+test("paid learners open authored lesson content as text and sign-out clears the lesson",async()=>{
+  let opened=0;
+  const lesson={courseId:"service_desk",lessonNumber:1,title:"<not markup>",explanation:"A real explanation for the learner.",practice:"Write a short intake."};
+  const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Synthetic"}}):url==="/api/me/dashboard"?json({enrollments:[{courseId:"service_desk",title:"Service desk",lessons:12,completed:0,nextLesson:1,paymentStatus:"captured"}]}):url.includes("/lessons/")?json(lesson):json({status:"ok"}));
+  const dialog=f.element("#lesson-dialog");
+  dialog.showModal=()=>{opened++;dialog.open=true;};dialog.close=()=>{dialog.open=false;};
+  await new Promise(setImmediate);
+  assert.match(f.element("#dashboard-content").innerHTML,/Study lesson 1/);
+  await vm.runInContext('openLesson("service_desk",1)',f.context);
+  assert.equal(opened,1);
+  assert.equal(f.element("#lesson-title").textContent,"<not markup>");
+  assert.equal(f.element("#lesson-practice").textContent,lesson.practice);
+  await f.events.get("#sign-outclick")({currentTarget:f.element("#sign-out")});
+  assert.equal(dialog.open,false);
+  assert.equal(f.element("#lesson-title").textContent,"");
+  assert.equal(f.element("#lesson-practice").textContent,"");
+});
+test("marketing no longer promises unsupported certificate or live sessions",()=>{
+  assert.doesNotMatch(html,/BEST SELLER|Certificate included|6 hours of content|Live Q&amp;A/);
+  assert.match(html,/written lessons, worked examples and independent practice/);
+});

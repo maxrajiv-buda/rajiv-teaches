@@ -6,7 +6,7 @@ const path = require("node:path");
 const { DatabaseSync, backup } = require("node:sqlite");
 
 const requiredTables = ["users", "sessions", "leads", "orders", "payments",
-  "enrollments", "lesson_progress", "webhook_events"];
+  "enrollments", "lesson_progress", "lesson_bookmarks", "webhook_events"];
 
 async function regularFile(filename) {
   if (!(await fs.lstat(filename)).isFile()) throw new Error("Expected a regular SQLite file");

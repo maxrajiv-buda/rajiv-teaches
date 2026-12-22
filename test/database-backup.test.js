@@ -14,7 +14,7 @@ test("verified snapshots include committed WAL changes and never replace destina
   try {
     db.exec("PRAGMA journal_mode=WAL");
     for (const table of ["users", "sessions", "leads", "orders", "payments", "enrollments",
-      "lesson_progress", "webhook_events"]) db.exec("CREATE TABLE " + table + "(id INTEGER PRIMARY KEY)");
+      "lesson_progress", "lesson_bookmarks", "webhook_events"]) db.exec("CREATE TABLE " + table + "(id INTEGER PRIMARY KEY)");
     db.exec("INSERT INTO lesson_progress VALUES(17)");
     await snapshot(source, dest);
     await verify(dest);
