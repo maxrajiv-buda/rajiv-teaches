@@ -325,3 +325,71 @@ test("roadmap filter reports empty results and next-jump reopens the remaining v
  assert.equal(roadmap.open,true);
  assert.equal(target.focused,true);
 });
+
+test("private saved lessons have counts, dates, a roadmap shortcut, two sort orders, and a course filter",async()=>{
+ const courses=[{courseId:"japanese",title:"Japanese",lessons:5,completed:1,nextLesson:2,completedLessons:[1],paymentStatus:"captured",
+  bookmarks:[{lessonNumber:4,savedAt:"2026-12-02T10:00:00.000Z"},{lessonNumber:1,savedAt:"2026-12-01T10:00:00.000Z"}]},
+  {courseId:"soft_skills",title:"Soft Skills",lessons:4,completed:0,nextLesson:1,completedLessons:[],paymentStatus:"captured",bookmarks:[]}];
+ const f=fixture(async url=>url==="/api/auth/me"?json({user:{name:"Student"}}):url==="/api/me/dashboard"?json({enrollments:courses}):json({status:"ok"}));
+ await new Promise(setImmediate);
+ const content=f.element("#dashboard-content");
+ assert.equal(f.element("#dashboard-bookmarks").textContent,"2 saved lessons across 1 course.");
+ assert.match(content.innerHTML,/data-open-bookmarks="japanese">Review saved lessons \(2\)/);
+ assert.match(content.innerHTML,/datetime="2026-12-02T10:00:00.000Z"/);
+ assert.match(content.innerHTML,/data-item="4"[^>]+aria-pressed="true"/);
+ assert.match(content.innerHTML,/data-item="2"[^>]+aria-pressed="false"/);
+ const roadmap={dataset:{roadmap:"japanese"}};
+ const filter={dataset:{roadmapView:"japanese"},focus(){this.focused=true;},addEventListener(){}};
+ const shortcut={dataset:{openBookmarks:"japanese"},addEventListener(_,fn){this.click=fn;}};
+ const sort={dataset:{bookmarkOrder:"japanese"},value:"lesson",focus(){},addEventListener(_,fn){this.change=fn;}};
+ content.querySelectorAll=sel=>({
+   "[data-roadmap]":[roadmap],"[data-roadmap-view]":[filter],"[data-open-bookmarks]":[shortcut],"[data-bookmark-order]":[sort]
+ }[sel]||[]);
+ vm.runInContext("renderDashboard()",f.context);
+ shortcut.click();
+ assert.ok(roadmap.open&&filter.focused);
+ assert.ok(content.innerHTML.indexOf('data-item="4"')<content.innerHTML.indexOf('data-item="1"'));
+ assert.doesNotMatch(content.innerHTML,/data-bookmark="japanese" data-item="2"/);
+ sort.change();
+ assert.ok(content.innerHTML.indexOf('data-item="1"')<content.innerHTML.indexOf('data-item="4"'));
+ f.element("#dashboard-saved-only").checked=true;
+ f.events.get("#dashboard-saved-onlychange")();
+ assert.doesNotMatch(content.innerHTML,/Soft Skills/);
+ assert.match(content.innerHTML,/Japanese/);
+ await f.events.get("#sign-outclick")({currentTarget:f.element("#sign-out")});
+ assert.equal(f.element("#dashboard-bookmarks").textContent,"");
+ assert.equal(f.element("#dashboard-saved-only").checked,false);
+});
+
+test("bookmark failure is retryable and an older refresh cannot erase a confirmed save",async()=>{
+ const lesson={courseId:"japanese",title:"Japanese",lessons:5,completed:0,nextLesson:1,completedLessons:[],paymentStatus:"captured",bookmarks:[]};
+ let oldRead, delay=false, fail=true, writes=0;
+ const f=fixture(async (url,options)=>{
+  if(url==="/api/auth/me")return json({user:{name:"Student"}});
+  if(url==="/api/me/dashboard")return delay?new Promise(resolve=>{oldRead=resolve;}):json({enrollments:[lesson]});
+  if(url.endsWith("/bookmarks")){
+   writes++;
+   assert.deepEqual(JSON.parse(options.body),{lessonNumber:1,bookmarked:true});
+   if(fail)throw Error("network");
+   return json({lessonNumber:1,bookmarked:true,savedAt:"2026-12-01T10:00:00.000Z"});
+  }
+  return json({status:"ok"});
+ });
+ await new Promise(setImmediate);
+ const box=f.element("#dashboard-content");
+ const btn={disabled:false,dataset:{bookmark:"japanese",item:"1"},getAttribute:()=>"false",addEventListener(_,fn){this.click=fn;}};
+ box.querySelectorAll=sel=>sel==="[data-bookmark]"?[btn]:[];
+ vm.runInContext("renderDashboard()",f.context);
+ await btn.click();
+ assert.equal(btn.disabled,false);
+ assert.match(f.element("#dashboard-status").textContent,/Check your connection/);
+ assert.doesNotMatch(box.innerHTML,/Review saved lessons/);
+ delay=true;fail=false;
+ const pending=vm.runInContext("loadDashboard()",f.context);
+ await btn.click();
+ oldRead(json({enrollments:[{...lesson,completed:1,completedLessons:[1],nextLesson:2}]}));
+ await pending;
+ assert.equal(writes,2);
+ assert.match(box.innerHTML,/1 of 5 lessons complete/);
+ assert.match(box.innerHTML,/Review saved lessons \(1\)/);
+});
