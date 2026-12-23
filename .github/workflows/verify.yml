@@ -1,0 +1,21 @@
+name: Verify Rajiv Teaches release candidate
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NODE_ENV: test
+      RAJIV_TEACHES_CHECKOUT_MODE: disabled
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check syntax
+        run: node --check server.js && node --check app.js
+      - name: Run isolated checkout, lesson and backup fixtures
+        run: npm test
