@@ -28,3 +28,31 @@
 .dashboard #dashboard-saved-only{display:inline-block;width:auto;margin:0 .35rem 0 0;vertical-align:middle}
 .dashboard [data-bookmark]{min-height:28px;margin-inline-start:.25rem}
 .dashboard [data-bookmark][aria-pressed="true"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.16em}
+
+/* Seven-day open challenge: lightweight reading and practice, no external tools. */
+.challenge-page .challenge-skip{position:absolute;top:.5rem;left:.5rem;transform:translateY(-180%);padding:.7rem 1rem;background:var(--deep);color:white;z-index:2}
+.challenge-page .challenge-skip:focus{transform:none}
+.challenge-hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr);gap:clamp(1.5rem,6vw,4.5rem);align-items:center;padding:clamp(2.25rem,7vw,5.25rem) 28px;background:radial-gradient(ellipse at 90% 0,#e1e7d1,transparent 64%)}
+.challenge-hero h1{font:700 clamp(2.55rem,6vw,4.3rem)/1.08 Georgia,serif;letter-spacing:-.045em;margin:0;max-width:14ch}
+.challenge-meta{color:var(--muted);font-size:.9rem;max-width:45ch}
+.challenge-notebook{padding:clamp(1.15rem,3vw,2rem);background:#fffcf3;border:1px solid var(--line);border-top:5px solid #bf7c30;border-radius:1rem;box-shadow:0 18px 42px #2a453119}
+.challenge-notebook h2,.challenge-curriculum h2{font:700 clamp(1.65rem,4vw,2.5rem)/1.2 Georgia,serif;margin:.4rem 0;letter-spacing:-.035em}
+.challenge-notebook p{color:var(--muted)}.challenge-notebook p.eyebrow{color:var(--blue)}
+.challenge-notebook progress{display:block;width:100%;height:1rem;accent-color:var(--blue);margin:.55rem 0}
+.challenge-notebook #challenge-reset:disabled{opacity:.6;cursor:default}
+.challenge-curriculum{padding:clamp(2rem,6vw,4.75rem) 28px}.challenge-curriculum>p{max-width:72ch;color:var(--muted)}
+.challenge-days{display:grid;gap:.8rem;margin:1.65rem 0}
+.challenge-day{scroll-margin-top:1rem;border:1px solid var(--line);border-radius:1rem;background:#fffcf4;overflow:hidden}
+.challenge-day summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1rem;align-items:center;padding:1.15rem;cursor:pointer}
+.challenge-day summary::after{content:"+";font-size:1.3rem;font-weight:800;color:var(--blue)}
+.challenge-day details[open] summary::after{content:"−"}
+.challenge-day summary strong{display:block;font:700 1.2rem/1.25 Georgia,serif}.challenge-day summary small{display:block;color:var(--muted);margin-top:.3rem}
+.challenge-day summary:focus-visible{outline-offset:-4px}.challenge-day summary:hover{background:var(--canvas)}
+.challenge-day-num{display:inline-block;padding:.5rem .7rem;border-radius:.55rem;background:#e1e9d7;color:#173c30;font-size:.8rem;font-weight:800;white-space:nowrap}
+.challenge-day details[open] summary{background:var(--canvas);border-bottom:1px solid var(--line)}
+.challenge-lesson{max-width:78ch;padding:1.2rem 1.35rem 1.5rem}.challenge-lesson h3{font-size:1rem;margin:1rem 0 .25rem}
+.challenge-lesson p{margin:.3rem 0 1.2rem;overflow-wrap:anywhere}
+.challenge-check{border-top:1px solid var(--line);padding-top:1rem}.challenge-check label{display:flex;gap:.75rem;align-items:flex-start;cursor:pointer;min-height:44px}
+.challenge-check input[type=checkbox]{accent-color:var(--blue);width:1.2rem;height:1.2rem;margin:.2rem 0 0;flex:none}
+.challenge-close{border-inline-start:4px solid #a96524;padding-inline-start:1rem}
+@media(max-width:760px){.challenge-hero{grid-template-columns:1fr;padding-inline:20px}.challenge-curriculum{padding-inline:20px}.challenge-day summary{padding:.85rem;gap:.7rem}.challenge-lesson{padding:1rem}.challenge-page .site-header nav{justify-content:flex-start;gap:1.2rem}}
