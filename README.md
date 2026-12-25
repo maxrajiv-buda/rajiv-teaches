@@ -2,6 +2,10 @@
 
 A deployable course platform with learner accounts, a protected dashboard, durable SQLite storage, server-side enquiries, and Razorpay order creation, signature verification, and webhook-based course activation. It uses only Node.js built-ins, so there are no application packages to install.
 
+## Free seven-day AI challenge
+
+Open `ai-challenge.html` from the homepage. Seven authored lessons and paper-based practice activities teach prompting, factual verification, workflows, safety, inclusive design and a capstone. This open course works on static hosting or the Node service, requires no account or payment, and calls no AI or payment endpoint. Learners can optionally mark completion; the browser stores only seven local checkmarks, not exercise text, identity or a server enrollment. Clear them at any time. No certificate, hosted assessment or credential is claimed.
+
 ## Run locally
 
 1. Install Node.js 24 LTS.
