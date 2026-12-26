@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
-const {parseChallengeProgress,challengeProgress,mountChallenge,CHALLENGE_STORAGE_KEY}=require("../ai-challenge.js");
+const {parseChallengeProgress,challengeProgress,mountChallenge,mountKnowledgeCheck,CHALLENGE_STORAGE_KEY}=require("../ai-challenge.js");
 const root=path.join(__dirname,"..");
 
 function memoryStorage(){
@@ -87,4 +87,35 @@ test("HTTP entry serves free challenge and script, blocks submitted data, preser
   const refused=await fetch(origin+"/ai-challenge.html",{method:"POST",body:"fixture-only"});
   assert.equal(refused.status,405);
   const paid=await fetch(origin+"/api/courses/service_desk/lessons/1");assert.equal(paid.status,401);
+});
+
+test("seven self-check scenarios independently reveal feedback without storing answers",()=>{
+  const html=fs.readFileSync(path.join(root,"ai-challenge.html"),"utf8");
+  assert.equal((html.match(/data-knowledge-question="/g)||[]).length,7);
+  for(let day=1;day<=7;day++){
+    const row=html.match(new RegExp('data-knowledge-question="'+day+'">([\\s\\S]*?)</fieldset>'))[1];
+    assert.equal((row.match(/type="radio"/g)||[]).length,3);
+    assert.equal((row.match(/data-correct="true"/g)||[]).length,1);
+    assert.match(row,/Answer and explanation/);
+    assert.ok(row.includes('href="#day-'+day+'"'));
+  }
+  const score={hidden:true};
+  function q(){
+    const feedback={hidden:true},question={selected:null,handlers:{},addEventListener(event,fn){this.handlers[event]=fn},
+      querySelector(selector){return selector==="input:checked"?this.selected:feedback}};
+    return {question,feedback};
+  }
+  const rows=Array.from({length:7},q);
+  const doc={querySelector:()=>score,querySelectorAll:()=>rows.map(item=>item.question)};
+  mountKnowledgeCheck(doc);
+  assert.equal(score.hidden,false);
+  assert.match(score.textContent,/0 of 7 answered/);
+  rows[0].question.selected={dataset:{}};rows[0].question.handlers.change();
+  assert.match(rows[0].feedback.textContent,/Try again/);
+  assert.match(score.textContent,/1 of 7 answered · 0 correct/);
+  rows[0].question.selected={dataset:{correct:"true"}};rows[0].question.handlers.change();
+  assert.match(score.textContent,/1 of 7 answered · 1 correct/);
+  rows[0].question.selected=null;rows[0].question.handlers.change();
+  assert.equal(rows[0].feedback.hidden,true);
+  assert.match(score.textContent,/0 of 7 answered/);
 });
