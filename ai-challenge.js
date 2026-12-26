@@ -57,9 +57,34 @@ function mountChallenge(document,storage){
   document.querySelectorAll("[data-progress-controls]").forEach(node=>{node.hidden=false;});
   panel.hidden=false;paint();
 }
-if(typeof module!=="undefined"&&module.exports)module.exports={parseChallengeProgress,challengeProgress,mountChallenge,CHALLENGE_STORAGE_KEY};
+
+// Knowledge answers stay in DOM memory only; lesson progress is independent.
+function mountKnowledgeCheck(document){
+  const score=document.querySelector("#challenge-knowledge-score");
+  if(!score)return;
+  const questions=[...document.querySelectorAll("[data-knowledge-question]")];
+  function paint(){
+    let answered=0,correct=0;
+    questions.forEach(question=>{
+      const selected=question.querySelector("input:checked"),feedback=question.querySelector("[data-knowledge-feedback]");
+      feedback.hidden=!selected;
+      if(selected){
+        answered++;
+        const right=selected.dataset.correct==="true";
+        if(right)correct++;
+        feedback.textContent=right?"Good choice. Open the explanation to reflect.":"Try again, or open the explanation and revisit the lesson.";
+      }else{feedback.textContent="";}
+    });
+    score.textContent=answered+" of "+questions.length+" answered · "+correct+" correct so far. Practice only; not a certificate.";
+  }
+  questions.forEach(question=>question.addEventListener("change",paint));
+  score.hidden=false;
+  paint();
+}
+if(typeof module!=="undefined"&&module.exports)module.exports={parseChallengeProgress,challengeProgress,mountChallenge,mountKnowledgeCheck,CHALLENGE_STORAGE_KEY};
 if(typeof document!=="undefined"){
   let storage;
   try{storage=window.localStorage;}catch{}
   mountChallenge(document,storage);
+  mountKnowledgeCheck(document);
 }
