@@ -56,3 +56,12 @@
 .challenge-check input[type=checkbox]{accent-color:var(--blue);width:1.2rem;height:1.2rem;margin:.2rem 0 0;flex:none}
 .challenge-close{border-inline-start:4px solid #a96524;padding-inline-start:1rem}
 @media(max-width:760px){.challenge-hero{grid-template-columns:1fr;padding-inline:20px}.challenge-curriculum{padding-inline:20px}.challenge-day summary{padding:.85rem;gap:.7rem}.challenge-lesson{padding:1rem}.challenge-page .site-header nav{justify-content:flex-start;gap:1.2rem}}
+
+/* Knowledge check: native radio groups and explanations work without script. */
+#challenge-self-check fieldset{min-width:0;max-width:100%;margin:0;padding:.6rem;border:1px solid var(--line)}
+#challenge-self-check legend{padding:0 .6rem;max-width:100%;overflow-wrap:anywhere;font:700 1.05rem/1.4 Georgia,serif}
+#challenge-self-check label{display:flex;align-items:flex-start;gap:.7rem;min-height:44px;cursor:pointer}
+#challenge-self-check input[type=radio]{accent-color:var(--blue);width:1.1rem;height:1.1rem;flex:none;margin:.2rem 0 0}
+#challenge-self-check [data-knowledge-feedback]{border-inline-start:4px solid #a96524;padding-inline-start:.8rem}
+#challenge-self-check details{border:1px solid var(--line);border-radius:.7rem;margin-bottom:.75rem}
+#challenge-self-check details p{padding:1rem;margin:0}
